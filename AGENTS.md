@@ -97,7 +97,7 @@ xyz-podcast/
 │       │   ├── PodcastView.js    # 播客频道页（简介 + 关注播客 + 最新 15 集 + 快捷播放/加队列）
 │       │   ├── EpisodeView.js    # 单集播放页（频道关注、Shownotes 与热评时间戳跳转）
 │       │   ├── PlayerBar.js      # 底部迷你播放器 + 展开全屏播控页（-15s/+30s/倍速/循环/静音/睡眠定时）
-│       │   └── PlaylistDrawer.js # 播放列表抽屉（SortableJS 拖拽排序 + 下一首/清已播/移除撤销）
+│       │   └── PlaylistDrawer.js # 播放列表抽屉（SortableJS 拖拽排序 + 下一首/移除撤销）
 │       └── app.js            # Vue 3 Options API 根实例、VueRouter 初始化、全局音频控制器
 └── test/                     # Node 内置 test runner (node --test) 单元测试
     ├── helpers/
@@ -273,15 +273,16 @@ xyz-podcast/
   - 数据迁移与开放订阅：支持导出完整收听备份 JSON、从 JSON 智能合并恢复（按更新时间戳保留最新收听进度）、以及导出标准 **OPML 2.0** 订阅文件（自动提取 `xyzrank` 附带的 RSS `xmlUrl` 与小宇宙 `htmlUrl`）。
 - **播放列表 (`PlaylistDrawer`)**：
   - 榜单、频道和单集页直接播放另一集时，将其放到列表第一位并开始播放；已在列表中的单集移到队首。单集入队时插到当前单集之后，保留当前播放或暂停状态；空队列入队后等待用户播放，重复入队只提示已在列表中。
-  - 支持增删、下一首播放插队、清除已播完单集、一键清空、**SortableJS 拖拽排序**（配拖拽手柄避免与移动端页面滚动冲突），调序菜单提供下一首/上移/下移/置顶按钮；单条移除、清除已播完与清空队列均支持5秒撤销。手机按内容自适应高度并限制80dvh，桌面为440px侧栏。
+  - 单集播完时立即从队列移除，记录保留在收听历史。单曲循环持续播放当前单集；列表循环在到达队尾时从剩余队列开头继续；「播完本集」睡眠定时移除本集后暂停。升级时清理本地旧队列已播完的条目，导入旧备份同样清理。用户可以主动重新入队收听。
+  - 支持增删、下一首播放插队、一键清空、**SortableJS 拖拽排序**（配拖拽手柄避免与移动端页面滚动冲突），调序菜单提供下一首/上移/下移/置顶按钮；单条移除与清空队列均支持 5 秒撤销。手机按内容自适应高度并限制 80dvh，桌面为 440px 侧栏。
 - **进度保存与恢复 (`localStorage`)**：
   - Key 命名规范（建议前缀 `xyzp_v1_`）：
-    - `xyzp_v1_queue`：当前播放列表及 `currentEid`
+    - `xyzp_v1_queue`：当前播放列表、`currentEid` 及 `autoRemoveFinished`（区分旧队列和支持自动移除已播的队列）
     - `xyzp_v1_progress`：以 `eid` 为键的进度映射 `{ [eid]: { currentTime, duration, finished, updatedAt, title?, podcastName?, pid?, image?, enclosureUrl? } }`（上限保留最近 200 条按 `updatedAt` 淘汰）
     - `xyzp_v1_prefs`：`{ playbackRate, loopMode, theme }`
     - `xyzp_v1_favorites`：本地关注的播客列表 `[{ pid, title, author, image, rssUrl, xyzUrl, addedAt }]`
   - 每播放 3~5 秒、暂停、`seeked`、切集、`pagehide`/`beforeunload` 时持久化；下次加载同一 `eid` 时若 `currentTime > 5` 且未 `finished`（剩余 > 5s）自动定位续播，并给予轻提示（如"已恢复至 12:34"）。
-  - **已播完标记不得被覆盖**：`onAudioEnded` 存入 `finished: true` 后，连播切到下一集、移除当前单集以及 `pagehide`/`beforeunload` 都会再次调用 `flushProgressNow()`；它依据 `audio.ended` 决定 `finished`，已播到结尾时保持 `true`。回归测试见 `test/player.test.js`。
+  - **已播完标记不得被覆盖**：`onAudioEnded` 保存 `finished: true`，再移除该单集并清除当前标识，避免切集时重复保存。页面离开时 `flushProgressNow()` 依据 `audio.ended` 保存有效的当前单集进度。回归测试见 `test/player.test.js`。
   - **移除当前单集**：切到下一集并保持原有播放状态。播放器处于暂停时只加载下一集（`playTrack(track, { autoplay: false })`），不自动开始播放，迷你栏显示播放按钮而不是加载动画。
 
 ---
@@ -339,7 +340,8 @@ npm run deploy               # npx wrangler deploy
 
 ## 9. 当前进度与交接快照
 
-- **最后更新**：2026-11-26
+- **最后更新**：2026-11-30
+- **已播节目自动出队**。`UI-42` 在播放结束时移除当前条目并保存历史，删除队列的「清已播」操作，升级时过滤旧队列。Chromium 和 WebKit 使用真实音频验证旧队列清理、自动连播、最后一集播完、刷新和睡眠定时，单测 88/88。资源版本为 `app.js?v=56`、`app.css?v=48` 和 Service Worker 缓存 `v35`。
 - **触屏榜单 Tab 高亮**。 `UI-41` 将悬停灰底限制到支持精细悬停的非触摸设备。WebKit 对照验证触摸后横滑只高亮当前榜单，桌面鼠标悬停和键盘焦点正常，单测 83/83。资源版本为 `app.css?v=47` 和 Service Worker 缓存 `v34`。
 - **快速切换榜单的请求隔离**。 `FIX-04` 将榜单接口标识及条目类型绑定到缓存实例。回归测试复现旧实例在路由切换后取错榜单接口，并验证乱序响应只写回原榜单。单测 83/83，本地 Wrangler 验证四榜的页面和 API。资源版本为 `app.js?v=55` 和 Service Worker 缓存 `v33`。
 - **双击刷新榜单**。 `UI-40` 支持鼠标双击和手机双点四个榜单 Tab，从榜首重新加载，保留搜索、分类和排序。Chromium 和 WebKit 验证四榜、旧分页响应、错误重试与返回行为，单测 82/82。资源版本为 `app.css?v=46`、`app.js?v=54` 和 Service Worker 缓存 `v32`。

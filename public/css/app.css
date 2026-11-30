@@ -22,7 +22,6 @@
   --queue-fill-edge: rgba(224, 79, 38, 0.22);
   --queue-active-bg: rgba(224, 79, 38, 0.06);
   --queue-active-fill: rgba(224, 79, 38, 0.16);
-  --queue-done-bg: rgba(24, 24, 27, 0.045);
   --border: #e6e1d6;
   --border-strong: #d3ccbd;
   --success: #15803d;
@@ -58,7 +57,6 @@
   --queue-fill-edge: rgba(249, 115, 22, 0.3);
   --queue-active-bg: rgba(249, 115, 22, 0.08);
   --queue-active-fill: rgba(249, 115, 22, 0.22);
-  --queue-done-bg: rgba(255, 255, 255, 0.055);
   --border: rgba(255, 255, 255, 0.09);
   --border-strong: rgba(255, 255, 255, 0.18);
   --success: #4ade80;
@@ -2293,18 +2291,6 @@ button.mini-track {
   box-shadow: none;
 }
 
-.queue-item.is-finished:not(.active) {
-  background: var(--queue-done-bg);
-}
-
-.queue-item.is-finished:not(.active)::before {
-  opacity: 0;
-}
-
-.queue-item.is-finished:not(.active) .queue-title {
-  color: var(--text-muted);
-}
-
 .drag-handle {
   color: var(--text-muted);
   cursor: grab;
@@ -2357,8 +2343,7 @@ button.queue-info {
   white-space: nowrap;
 }
 
-.queue-dur,
-.queue-done-label {
+.queue-dur {
   flex-shrink: 0;
 }
 

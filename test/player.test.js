@@ -5,6 +5,7 @@ import * as api from "../public/js/api.js";
 import * as overlayHistory from "../public/js/overlayHistory.js";
 import * as storage from "../public/js/storage.js";
 import * as utils from "../public/js/utils.js";
+import PlaylistDrawer from "../public/js/components/PlaylistDrawer.js";
 
 // The root component mounts itself when imported, so its methods are loaded
 // from source and driven with a fake <audio> element and a fake localStorage.
@@ -12,6 +13,7 @@ const START_MARK = "\n  methods: {\n";
 const END_MARK = "\n  },\n  template: `";
 
 const memory = new Map();
+test.beforeEach(() => memory.clear());
 globalThis.window = {
   localStorage: {
     getItem: (key) => (memory.has(key) ? memory.get(key) : null),
@@ -108,12 +110,13 @@ function savedProgress(eid) {
   return entry && { currentTime: entry.currentTime, duration: entry.duration, finished: entry.finished };
 }
 
-test("an episode that ends and moves on to the next one stays marked as finished", async () => {
+test("an episode is removed and saved as finished before the next episode starts", async () => {
   const a = track("a");
   const b = track("b");
   const { ctx, audio } = createHarness({ queue: [a, b], currentEid: "a", currentTime: 600, duration: 600, ended: true });
 
   ctx.onAudioEnded();
+  assert.deepEqual(storage.loadQueue(), { items: [b], currentEid: "b" });
   await settle();
 
   assert.deepEqual(savedProgress("a"), { currentTime: 600, duration: 600, finished: true });
@@ -122,15 +125,80 @@ test("an episode that ends and moves on to the next one stays marked as finished
   assert.deepEqual(audio.calls, ["load", "play"], "the next episode starts playing");
 });
 
-test("leaving the page after the last episode ends keeps it marked as finished", async () => {
-  const { ctx } = createHarness({ queue: [track("a")], currentEid: "a", currentTime: 600, duration: 600, ended: true });
+test("the last episode clears the player and stays marked as finished after pagehide", async () => {
+  const { ctx, audio } = createHarness({ queue: [track("a")], currentEid: "a", currentTime: 600, duration: 600, ended: true });
 
   ctx.onAudioEnded();
   await settle();
   // pagehide / beforeunload flush the progress of the current episode.
   ctx.flushProgressNow();
 
+  assert.deepEqual(storage.loadQueue(), { items: [], currentEid: null });
+  assert.equal(ctx.player.currentEid, null);
+  assert.equal(audio.src, "");
   assert.deepEqual(savedProgress("a"), { currentTime: 600, duration: 600, finished: true });
+});
+
+test("finish-episode sleep removes the episode and loads the next one paused", () => {
+  const a = track("a");
+  const b = track("b");
+  const { ctx, audio } = createHarness({ queue: [a, b], currentEid: "a", currentTime: 600, duration: 600, ended: true });
+  ctx.player.sleepMode = "episode";
+  ctx.player.loopMode = "repeat-one";
+
+  ctx.onAudioEnded();
+
+  assert.deepEqual(storage.loadQueue(), { items: [b], currentEid: "b" });
+  assert.equal(ctx.player.sleepMode, "off");
+  assert.equal(savedProgress("a").finished, true);
+  assert.equal(audio.src, b.enclosureUrl);
+  assert.deepEqual(audio.calls, ["load"]);
+});
+
+test("single-episode repeat keeps playing the current episode", () => {
+  const a = track("a");
+  const { ctx, audio } = createHarness({ queue: [a], currentEid: "a", currentTime: 600, duration: 600, ended: true });
+  ctx.player.loopMode = "repeat-one";
+
+  ctx.onAudioEnded();
+
+  assert.deepEqual(ctx.player.queue, [a]);
+  assert.equal(audio.currentTime, 0);
+  assert.deepEqual(audio.calls, ["play"]);
+});
+
+test("finishing the queue tail wraps to the remaining head, autoplaying only in list repeat", () => {
+  const a = track("a");
+  const b = track("b");
+  for (const mode of ["sequential", "repeat-all"]) {
+    const { ctx, audio } = createHarness({ queue: [a, b], currentEid: "b", currentTime: 600, duration: 600, ended: true });
+    ctx.player.loopMode = mode;
+
+    ctx.onAudioEnded();
+
+    assert.deepEqual(storage.loadQueue(), { items: [a], currentEid: "a" });
+    assert.equal(audio.src, a.enclosureUrl);
+    assert.deepEqual(audio.calls, mode === "repeat-all" ? ["load", "play"] : ["load"]);
+  }
+});
+
+test("undoing a manual removal does not reinsert an episode that just finished", () => {
+  const a = track("a");
+  const b = track("b");
+  const c = track("c");
+  const { ctx, audio } = createHarness({ queue: [a, b, c], currentEid: "a", currentTime: 600, duration: 600, ended: true });
+  const drawer = {
+    ...PlaylistDrawer.data(),
+    ...PlaylistDrawer.methods,
+    player: ctx.player,
+    playerActions: ctx,
+  };
+  drawer.removeItem(c);
+  ctx.onAudioEnded();
+  drawer.undoRemove();
+
+  assert.deepEqual(storage.loadQueue(), { items: [b, c], currentEid: "b" });
+  assert.equal(audio.src, b.enclosureUrl);
 });
 
 test("removing the current episode while paused loads the next one without playing it", async () => {

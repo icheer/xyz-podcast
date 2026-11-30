@@ -20,15 +20,6 @@ export default {
       undoTimer: null,
     };
   },
-  computed: {
-    finishedCount() {
-      return this.player.queue.filter(
-        (item) =>
-          item.eid !== this.player.currentEid &&
-          Boolean(this.player.progressMap[item.eid]?.finished)
-      ).length;
-    },
-  },
   watch: {
     "player.queue.length"(len) {
       if (len === 0) this.resetClearConfirm();
@@ -50,11 +41,13 @@ export default {
   },
   methods: {
     formatDurationSeconds,
-    saveUndoSnapshot(
-      message,
-      snapshot = { items: [...this.player.queue], currentEid: this.player.currentEid }
-    ) {
-      this.undoState = { message, ...snapshot };
+    saveUndoSnapshot(message) {
+      this.undoState = {
+        message,
+        items: [...this.player.queue],
+        currentEid: this.player.currentEid,
+        progressMap: this.player.progressMap,
+      };
       clearTimeout(this.undoTimer);
       this.undoTimer = setTimeout(() => {
         this.undoState = null;
@@ -67,17 +60,6 @@ export default {
       }
       this.playerActions.removeFromQueue(item.eid);
     },
-    handleClearFinished() {
-      if (this.finishedCount <= 0) return;
-      const snapshot = {
-        items: [...this.player.queue],
-        currentEid: this.player.currentEid,
-      };
-      const removed = this.playerActions.clearFinishedFromQueue();
-      if (removed > 0) {
-        this.saveUndoSnapshot(`已移除 ${removed} 集已播完节目`, snapshot);
-      }
-    },
     handleClearAll() {
       if (this.player.queue.length === 0) return;
       this.triggerInlineClearConfirm(() => {
@@ -88,8 +70,14 @@ export default {
     },
     undoRemove() {
       if (!this.undoState) return;
-      const { items, currentEid } = this.undoState;
-      this.playerActions.restoreQueueSnapshot(items, currentEid);
+      const { items, currentEid, progressMap } = this.undoState;
+      // Undo a manual edit without bringing back episodes that finished since it.
+      const restorable = items.filter(({ eid }) => {
+        const progress = this.player.progressMap[eid];
+        const previous = progressMap[eid];
+        return !progress?.finished || (previous?.finished && progress.updatedAt === previous.updatedAt);
+      });
+      this.playerActions.restoreQueueSnapshot(restorable, currentEid);
       clearTimeout(this.undoTimer);
       this.undoState = null;
     },
@@ -129,10 +117,6 @@ export default {
         this.sortableInstance = null;
       }
     },
-    isItemFinished(item) {
-      if (item.eid === this.player.currentEid) return false;
-      return Boolean(this.player.progressMap[item.eid]?.finished);
-    },
     itemProgressPct(item) {
       if (item.eid === this.player.currentEid) {
         const cur = Number(this.player.currentTime) || 0;
@@ -145,7 +129,8 @@ export default {
           return Math.min(100, Math.max(0.5, Number(((cur / dur) * 100).toFixed(1))));
         }
       }
-      return computeProgressPercent(this.player.progressMap[item.eid], item.duration);
+      const saved = this.player.progressMap[item.eid];
+      return saved?.finished ? 0 : computeProgressPercent(saved, item.duration);
     },
     itemProgressHint(item) {
       if (item.eid === this.player.currentEid && this.player.currentTime > 0) {
@@ -159,15 +144,14 @@ export default {
           { minSeconds: 0 }
         );
       }
-      return formatProgressBadge(this.player.progressMap[item.eid], item.duration);
+      const saved = this.player.progressMap[item.eid];
+      return saved?.finished ? "" : formatProgressBadge(saved, item.duration);
     },
     queueItemClasses(item) {
       const pct = this.itemProgressPct(item);
-      const finished = this.isItemFinished(item);
       return {
         active: item.eid === this.player.currentEid,
-        "has-progress": pct > 0 && !finished,
-        "is-finished": finished,
+        "has-progress": pct > 0,
         "is-complete-fill": pct >= 99.5,
       };
     },
@@ -194,15 +178,6 @@ export default {
             <strong>播放列表 ({{ player.queue.length }})</strong>
           </div>
           <div class="drawer-head-actions">
-            <button
-              v-if="finishedCount > 0 && !confirmingClear"
-              type="button"
-              class="btn sm"
-              @click="handleClearFinished"
-              title="移除列表中已播完的单集"
-            >
-              <span>清已播 ({{ finishedCount }})</span>
-            </button>
             <button
               v-if="player.queue.length > 0"
               type="button"
@@ -256,7 +231,6 @@ export default {
               <div class="queue-sub queue-sub-flex tabular">
                 <span class="queue-pod-name">{{ item.podcastName || '小宇宙播客' }}</span>
                 <span v-if="item.duration" class="queue-dur">· {{ formatDurationSeconds(item.duration) }}</span>
-                <span v-if="isItemFinished(item)" class="queue-done-label">· 已播完</span>
               </div>
             </button>
 

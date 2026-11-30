@@ -200,6 +200,28 @@ test("unsupported playback speeds fall back in saved preferences and backups", (
   assert.equal(loadPrefs(storage).playbackRate, 1.2);
 });
 
+test("legacy queues are pruned once and explicitly queued replays survive reloads and backup restore", () => {
+  const storage = createMemoryStorage();
+  const a = { eid: "ep1", title: "Ep 1" };
+  const b = { eid: "ep2", title: "Ep 2" };
+  const legacyQueue = { items: [a, b], currentEid: a.eid };
+  storage.setItem("xyzp_v1_queue", JSON.stringify(legacyQueue));
+  saveEpisodeProgress(a.eid, { currentTime: 600, duration: 600, finished: true }, storage);
+
+  const pruned = { items: [b], currentEid: b.eid };
+  assert.deepEqual(loadQueue(storage), pruned);
+
+  saveQueue([b, a], b.eid, storage);
+  const backup = exportUserDataObject(storage);
+  const replayQueue = { items: [b, a], currentEid: b.eid };
+  assert.deepEqual(loadQueue(storage), replayQueue);
+  assert.deepEqual(parseAndMergeBackupJson(JSON.stringify(backup), createMemoryStorage()).queue, replayQueue);
+
+  const legacyBackup = { ...backup, queue: legacyQueue };
+  assert.deepEqual(parseAndMergeBackupJson(JSON.stringify(legacyBackup), createMemoryStorage()).queue, pruned);
+  assert.equal(loadProgressMap(storage)[a.eid].finished, true);
+});
+
 test("storage progress enforces 200-entry eviction and resume thresholds", () => {
   const storage = createMemoryStorage();
   for (let i = 1; i <= MAX_PROGRESS_ENTRIES + 15; i += 1) {

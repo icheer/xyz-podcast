@@ -168,7 +168,6 @@ const AppRoot = {
         enqueueNext: (track) => this.enqueueTrack(track, { moveExisting: true }),
         enqueueMany: this.enqueueMany,
         removeFromQueue: this.removeFromQueue,
-        clearFinishedFromQueue: this.clearFinishedFromQueue,
         restoreQueueSnapshot: this.restoreQueueSnapshot,
         clearQueue: this.clearQueue,
         reorderQueue: this.reorderQueue,
@@ -716,13 +715,7 @@ const AppRoot = {
       if (this.player.currentEid === eid) {
         const audio = this.$refs.audioEl;
         if (nextQueue.length === 0) {
-          this.player.currentEid = null;
-          this.player.isPlaying = false;
-          this.setExpanded(false);
-          if (audio) {
-            audio.pause();
-            audio.removeAttribute("src");
-          }
+          this.resetCurrentTrack();
         } else {
           const nextTrack = nextQueue[Math.min(idx, nextQueue.length - 1)];
           // Loading the next episode must not start playback the user had paused.
@@ -732,43 +725,41 @@ const AppRoot = {
       }
       saveQueue(this.player.queue, this.player.currentEid);
     },
-    clearFinishedFromQueue() {
-      const before = this.player.queue;
-      const nextQueue = before.filter(
-        (t) => t.eid === this.player.currentEid || !this.player.progressMap[t.eid]?.finished
-      );
-      const removedCount = before.length - nextQueue.length;
-      if (removedCount <= 0) return 0;
-      this.player.queue = nextQueue;
-      saveQueue(this.player.queue, this.player.currentEid);
-      return removedCount;
-    },
     restoreQueueSnapshot(items, currentEid) {
-      const safeItems = Array.isArray(items) ? [...items] : [];
-      const prevCurrent = this.player.currentEid;
-      const nextCurrent =
-        currentEid && safeItems.some((t) => t.eid === currentEid)
-          ? currentEid
-          : safeItems[0]?.eid || null;
-      this.player.queue = safeItems;
-      this.player.currentEid = nextCurrent;
-      saveQueue(this.player.queue, this.player.currentEid);
-      if (!prevCurrent && nextCurrent) {
-        this.restoreCurrentTrackOnBoot();
+      const currentTrack = this.getCurrentTrack();
+      this.player.queue = [...items];
+      if (currentTrack && !items.some((t) => t.eid === currentTrack.eid)) {
+        this.player.queue.push(currentTrack);
       }
+      this.player.currentEid = currentTrack?.eid ||
+        items.find((t) => t.eid === currentEid)?.eid || items[0]?.eid || null;
+      saveQueue(this.player.queue, this.player.currentEid);
+      if (!currentTrack) this.restoreCurrentTrackOnBoot();
     },
-    clearQueue({ silentToast = false } = {}) {
+    resetCurrentTrack() {
+      this.player.currentEid = null;
+      this.player.isPlaying = false;
+      this.player.isBuffering = false;
+      this.player.currentTime = 0;
+      this.player.duration = 0;
+      this.pendingSeekSeconds = null;
+      this.setExpanded(false);
       const audio = this.$refs.audioEl;
       if (audio) {
         audio.pause();
         audio.removeAttribute("src");
+        audio.load();
       }
+      if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
+        try {
+          navigator.mediaSession.metadata = null;
+          navigator.mediaSession.setPositionState?.();
+        } catch {}
+      }
+    },
+    clearQueue({ silentToast = false } = {}) {
       this.player.queue = [];
-      this.player.currentEid = null;
-      this.player.isPlaying = false;
-      this.player.currentTime = 0;
-      this.player.duration = 0;
-      this.setExpanded(false);
+      this.resetCurrentTrack();
       saveQueue([], null);
       if (!silentToast) {
         this.showToast("已清空播放列表");
@@ -1018,29 +1009,35 @@ const AppRoot = {
       this.persistProgress(false, false);
     },
     onAudioEnded() {
+      const audio = this.$refs.audioEl;
+      const idx = this.player.queue.findIndex((t) => t.eid === this.player.currentEid);
+      if (!audio?.ended || idx < 0) return;
       this.player.isPlaying = false;
       this.syncMediaSessionPlaybackState("paused");
-      if (this.player.sleepMode === "episode") {
-        this.clearSleepTimerSilent();
-        this.persistProgress(true, true);
-        this.showToast("本集已播完，睡眠定时已自动暂停");
+      const stopForSleep = this.player.sleepMode === "episode";
+      if (!stopForSleep && this.player.loopMode === "repeat-one") {
+        audio.currentTime = 0;
+        audio.play().catch(() => {});
         return;
       }
-      if (this.player.loopMode === "repeat-one") {
-        const audio = this.$refs.audioEl;
-        if (audio) {
-          audio.currentTime = 0;
-          audio.play().catch(() => {});
-        }
-        return;
-      }
+
+      this.player.currentTime = audio.currentTime;
       this.persistProgress(true, true);
-      const idx = this.player.queue.findIndex((t) => t.eid === this.player.currentEid);
-      if (idx >= 0 && idx + 1 < this.player.queue.length) {
-        this.playTrack(this.player.queue[idx + 1]);
-      } else if (this.player.loopMode === "repeat-all" && this.player.queue.length > 0) {
-        this.playTrack(this.player.queue[0]);
+      const remaining = this.player.queue.filter((_, index) => index !== idx);
+      this.player.queue = remaining;
+      this.player.currentEid = null;
+      if (stopForSleep) this.clearSleepTimerSilent();
+
+      const next = remaining[idx] || remaining[0];
+      if (next?.enclosureUrl) {
+        const autoplay = !stopForSleep && (idx < remaining.length || this.player.loopMode === "repeat-all");
+        this.playTrack(next, { autoplay });
+      } else {
+        this.resetCurrentTrack();
+        this.player.currentEid = next?.eid || null;
+        saveQueue(remaining, this.player.currentEid);
       }
+      if (stopForSleep) this.showToast("本集已播完，睡眠定时已自动暂停");
     },
     async onAudioError() {
       const eid = this.player.currentEid;

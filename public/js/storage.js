@@ -41,18 +41,30 @@ function writeJson(storage, key, value) {
   }
 }
 
-export function loadQueue(storage = defaultStorage()) {
-  const data = readJson(storage, KEYS.QUEUE, { items: [], currentEid: null });
+function normalizeQueue(data, legacyProgress) {
+  const items = Array.isArray(data?.items)
+    ? data.items.filter((item) => typeof item?.eid === "string" && item.eid && !legacyProgress?.[item.eid]?.finished)
+    : [];
   return {
-    items: Array.isArray(data.items) ? data.items : [],
-    currentEid: typeof data.currentEid === "string" ? data.currentEid : null,
+    items,
+    currentEid: items.find((item) => item.eid === data?.currentEid)?.eid || items[0]?.eid || null,
   };
+}
+
+export function loadQueue(storage = defaultStorage()) {
+  const data = readJson(storage, KEYS.QUEUE, null);
+  if (!data || data.autoRemoveFinished === true) return normalizeQueue(data);
+  // Only prune legacy queues. Later, a user can explicitly queue a replay.
+  const queue = normalizeQueue(data, loadProgressMap(storage));
+  saveQueue(queue.items, queue.currentEid, storage);
+  return queue;
 }
 
 export function saveQueue(items, currentEid, storage = defaultStorage()) {
   writeJson(storage, KEYS.QUEUE, {
     items: Array.isArray(items) ? items : [],
     currentEid: currentEid || null,
+    autoRemoveFinished: true,
   });
 }
 
@@ -246,7 +258,7 @@ export function exportUserDataObject(storage = defaultStorage()) {
     version: 1,
     exportedAt: new Date().toISOString(),
     favorites: loadFavorites(storage),
-    queue: loadQueue(storage),
+    queue: { ...loadQueue(storage), autoRemoveFinished: true },
     progress: loadProgressMap(storage),
     prefs: loadPrefs(storage),
   };
@@ -303,6 +315,8 @@ export function parseAndMergeBackupJson(rawText, storage = defaultStorage()) {
     storage
   );
 
+  const localQueue = loadQueue(storage);
+
   // Merge progress by eid (keep record with newer updatedAt, preserving metadata)
   const localProgress = loadProgressMap(storage);
   const mergedProgressRaw = { ...localProgress };
@@ -336,22 +350,19 @@ export function parseAndMergeBackupJson(rawText, storage = defaultStorage()) {
   const mergedProgress = saveProgressMap(mergedProgressRaw, storage);
 
   // Merge queue (append non-duplicate valid tracks if local queue exists, or adopt imported currentEid)
-  const localQueue = loadQueue(storage);
+  const importedQueue = normalizeQueue(
+    data.queue,
+    data.queue?.autoRemoveFinished === true ? undefined : data.progress
+  );
   const seenEids = new Set(localQueue.items.map((t) => t.eid));
   const mergedQueueItems = [...localQueue.items];
-  if (Array.isArray(data.queue?.items)) {
-    for (const t of data.queue.items) {
-      if (t && typeof t.eid === "string" && t.eid && !seenEids.has(t.eid)) {
-        seenEids.add(t.eid);
-        mergedQueueItems.push(t);
-      }
+  for (const t of importedQueue.items) {
+    if (!seenEids.has(t.eid)) {
+      seenEids.add(t.eid);
+      mergedQueueItems.push(t);
     }
   }
-  const nextCurrentEid =
-    localQueue.currentEid ||
-    (typeof data.queue?.currentEid === "string" ? data.queue.currentEid : null) ||
-    mergedQueueItems[0]?.eid ||
-    null;
+  const nextCurrentEid = localQueue.currentEid || importedQueue.currentEid;
   saveQueue(mergedQueueItems, nextCurrentEid, storage);
 
   // Prefs: adopt imported prefs if provided
