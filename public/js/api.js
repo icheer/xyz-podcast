@@ -22,8 +22,8 @@ async function requestJson(url, options) {
   return data;
 }
 
-export function fetchBoardsMeta() {
-  return requestJson("/api/boards/meta");
+export function fetchBoardsMeta(options) {
+  return requestJson("/api/boards/meta", options);
 }
 
 export function fetchBoard(board, params = {}, options) {

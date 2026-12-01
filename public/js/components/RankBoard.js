@@ -49,6 +49,7 @@ export default {
     refreshVersion: { type: Number, default: 0 },
     // The published list is older than the daily sync that should have replaced it.
     dataStale: { type: Boolean, default: false },
+    updateAvailable: { type: Boolean, default: false },
   },
   created() {
     this._mobileHeights = Object.create(null);
@@ -142,6 +143,9 @@ export default {
     if (this.searchTimer) clearTimeout(this.searchTimer);
   },
   methods: {
+    reloadPage() {
+      window.location.reload();
+    },
     onKeepAliveActivated() {
       this.syncResponsiveMode();
       this.attachVirtualListeners();
@@ -367,7 +371,10 @@ export default {
           sort: this.sortField,
           dir: this.sortDir,
         };
-        const res = await fetchBoard(this.boardKey, params, reload ? { cache: "reload" } : undefined);
+        // A page reload must fetch the published list even if the old version is
+        // still fresh in the browser's HTTP cache.
+        const pageReloaded = globalThis.performance?.getEntriesByType?.("navigation")[0]?.type === "reload";
+        const res = await fetchBoard(this.boardKey, params, reload || pageReloaded ? { cache: "reload" } : undefined);
         if (gen !== this.fetchGen) return;
         const batch = Array.isArray(res.items) ? res.items : [];
         this.items = [...this.items, ...batch];
@@ -505,7 +512,11 @@ export default {
   },
   template: `
     <section class="rank-board">
-      <div v-if="staleDataText" class="sync-stale-note" role="status">{{ staleDataText }}</div>
+      <div v-if="updateAvailable" class="sync-stale-note sync-update-note">
+        <span role="status">新榜单已发布，刷新页面即可查看。</span>
+        <button type="button" class="btn sm" @click="reloadPage">刷新页面</button>
+      </div>
+      <div v-else-if="staleDataText" class="sync-stale-note" role="status">{{ staleDataText }}</div>
       <div class="board-toolbar">
         <div class="toolbar-filters">
           <select class="select-ctrl" v-model="selectedGenre" @change="onGenreChange" aria-label="按分类筛选">

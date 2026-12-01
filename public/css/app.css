@@ -664,8 +664,7 @@ img {
   color: var(--text-muted);
 }
 
-/* Shown when the daily sync has not come through. The text keeps the neutral
-   colour: the warning colour on its own tint is too faint to read (4.0:1). */
+/* Use neutral text on the warning tint to preserve contrast. */
 .sync-stale-note {
   margin-bottom: 10px;
   padding: 8px 12px;
@@ -675,6 +674,13 @@ img {
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 1.6;
+}
+
+.sync-update-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
 }
 
 .state-box {

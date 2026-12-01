@@ -608,3 +608,47 @@ test("a board says its data is stale only when it is", () => {
     `榜单数据还停留在 ${d.getMonth() + 1} 月 ${d.getDate()} 日 ${pad(d.getHours())}:${pad(d.getMinutes())}，今天的同步还没有完成，系统会自动重试。`
   );
 });
+
+test("the stale board check offers a reload without replacing the metadata in use", async (t) => {
+  let root;
+  globalThis.window = {
+    Vue: {
+      createApp(component) {
+        root = component;
+        return { directive() {}, use() {}, mount() {} };
+      },
+    },
+    VueRouter: { createRouter() {}, createWebHistory() {} },
+  };
+  t.after(() => { delete globalThis.window; });
+  await import("../public/js/app.js");
+
+  const oldMeta = { isComplete: true, updatedAt: new Date(Date.now() - 26 * 3600_000).toISOString() };
+  const newMeta = { isComplete: true, updatedAt: new Date().toISOString() };
+  const app = { isBoardRoute: true, boardMeta: oldMeta, latestBoardUpdatedAt: null };
+  for (const key of ["boardDataStale", "boardUpdateAvailable"]) {
+    Object.defineProperty(app, key, { get: root.computed[key].bind(app) });
+  }
+  const check = root.methods.checkBoardFreshness.bind(app);
+  let respond;
+  const fetchMock = t.mock.method(globalThis, "fetch", (url, options) => {
+    assert.equal(url, "/api/boards/meta");
+    assert.equal(options.cache, "reload");
+    return new Promise((resolve) => { respond = resolve; });
+  });
+
+  const pending = check();
+  await check();
+  assert.equal(fetchMock.mock.callCount(), 1, "in-flight checks are deduplicated");
+  respond(Response.json(oldMeta));
+  await pending;
+  assert.equal(app.boardUpdateAvailable, false);
+
+  const retry = check();
+  respond(Response.json(newMeta));
+  await retry;
+  assert.equal(app.boardUpdateAvailable, true);
+  assert.equal(app.boardMeta, oldMeta, "the list still displays the old version");
+  await check();
+  assert.equal(fetchMock.mock.callCount(), 2, "no repeat request while a fresh version is known");
+});

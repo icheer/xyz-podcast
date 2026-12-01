@@ -130,6 +130,7 @@ const AppRoot = {
       aboutOpen: false,
       libraryOpen: false,
       boardMeta: {},
+      latestBoardUpdatedAt: null,
       boardRefreshVersions: {},
       clockMs: Date.now(),
       theme: prefs.theme,
@@ -220,6 +221,10 @@ const AppRoot = {
       // Read the clock too, so a page left open past the next daily sync notices.
       return isBoardDataStale(this.boardMeta?.updatedAt, this.clockMs);
     },
+    boardUpdateAvailable() {
+      return this.boardDataStale && Boolean(this.latestBoardUpdatedAt) &&
+        !isBoardDataStale(this.latestBoardUpdatedAt, this.clockMs);
+    },
     hasCurrentTrack() {
       return Boolean(this.getCurrentTrack());
     },
@@ -227,6 +232,9 @@ const AppRoot = {
   watch: {
     "$route.fullPath"() {
       this.$nextTick(() => this.syncHeaderHeight());
+    },
+    isBoardRoute(active) {
+      if (active) this.checkBoardFreshness();
     },
     syncBadgeText() {
       this.$nextTick(() => this.syncHeaderHeight());
@@ -245,9 +253,7 @@ const AppRoot = {
     this._overlayHistory.sync();
     this.applyTheme();
     this.loadMeta();
-    this._clockTimer = setInterval(() => {
-      this.clockMs = Date.now();
-    }, 5 * 60_000);
+    this._clockTimer = setInterval(this.checkBoardFreshness, 5 * 60_000);
     this.restoreCurrentTrackOnBoot();
     this.setupMediaSessionHandlers();
     this.registerPwa();
@@ -541,9 +547,27 @@ const AppRoot = {
     },
     async loadMeta() {
       try {
-        this.boardMeta = await fetchBoardsMeta();
+        this.boardMeta = await fetchBoardsMeta({ cache: "reload" });
+        this.clockMs = Date.now();
       } catch {
         // Non-blocking metadata call
+      }
+    },
+    async checkBoardFreshness() {
+      this.clockMs = Date.now();
+      if (!this.isBoardRoute || !this.boardDataStale || this.boardUpdateAvailable || this._boardMetaCheckPending) return;
+
+      this._boardMetaCheckPending = true;
+      try {
+        const meta = await fetchBoardsMeta({ cache: "reload" });
+        // Keep the timestamp displayed for the list already on the page.
+        if (meta?.isComplete && Date.parse(meta.updatedAt) > Date.parse(this.boardMeta.updatedAt)) {
+          this.latestBoardUpdatedAt = meta.updatedAt;
+        }
+      } catch {
+        // Keep the existing notice and retry on the next check.
+      } finally {
+        this._boardMetaCheckPending = false;
       }
     },
     applyTheme() {
@@ -1154,7 +1178,7 @@ const AppRoot = {
                   class="brand-sub"
                   v-if="syncBadgeText"
                   :class="{ 'is-stale': boardDataStale }"
-                  :title="boardDataStale ? '今天的同步还没有完成，显示的是上一次完整同步的数据' : syncBadgeText"
+                  :title="boardUpdateAvailable ? '已有新榜单，刷新页面即可查看' : (boardDataStale ? '当前显示的是上一次完整同步的数据' : syncBadgeText)"
                 >{{ syncBadgeText }}</div>
               </div>
             </button>
@@ -1254,6 +1278,7 @@ const AppRoot = {
                 :search-query="searchQuery"
                 :board-meta="boardMeta"
                 :data-stale="boardDataStale"
+                :update-available="boardUpdateAvailable"
                 :refresh-version="boardRefreshVersions[route.meta.board]"
               />
             </keep-alive></transition>
