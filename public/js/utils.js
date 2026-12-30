@@ -293,11 +293,11 @@ function loadScript(url, globalName) {
 }
 
 export function loadDOMPurify() {
-  return loadScript("https://unpkg.com/dompurify@3.4.18/dist/purify.min.js", "DOMPurify");
+  return loadScript("/vendor/dompurify-3.4.18.min.js", "DOMPurify");
 }
 
 export function loadSortable() {
-  return loadScript("https://unpkg.com/sortablejs@1.15.7/Sortable.min.js", "Sortable");
+  return loadScript("/vendor/sortablejs-1.15.7.min.js", "Sortable");
 }
 
 /**

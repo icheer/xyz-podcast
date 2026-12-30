@@ -1,3 +1,5 @@
+import icons from "../../vendor/lucide-1.74.0-a7a6294f23d2.js";
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const CUSTOM_SKIP_ICONS = {
@@ -16,14 +18,6 @@ const CUSTOM_SKIP_ICONS = {
     label: "30",
   },
 };
-
-function toPascalCase(name) {
-  return String(name || "")
-    .split("-")
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join("");
-}
 
 export default {
   name: "AppIcon",
@@ -55,21 +49,23 @@ export default {
       wrap.textContent = "";
 
       const custom = CUSTOM_SKIP_ICONS[this.name];
-      if (custom && typeof document !== "undefined") {
-        const svg = document.createElementNS(SVG_NS, "svg");
-        svg.setAttribute("viewBox", "0 0 24 24");
-        svg.setAttribute("width", String(this.size));
-        svg.setAttribute("height", String(this.size));
-        svg.setAttribute("fill", "none");
-        svg.setAttribute("stroke", "currentColor");
-        svg.setAttribute("stroke-width", "1.9");
-        svg.setAttribute("stroke-linecap", "round");
-        svg.setAttribute("stroke-linejoin", "round");
-        for (const d of custom.paths) {
-          const p = document.createElementNS(SVG_NS, "path");
-          p.setAttribute("d", d);
-          svg.appendChild(p);
-        }
+      const shapes = custom ? custom.paths.map(d => ["path", { d }]) : icons[this.name];
+      if (!shapes) return;
+      const svg = document.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("width", String(this.size));
+      svg.setAttribute("height", String(this.size));
+      svg.setAttribute("fill", "none");
+      svg.setAttribute("stroke", "currentColor");
+      svg.setAttribute("stroke-width", custom ? "1.9" : "2");
+      svg.setAttribute("stroke-linecap", "round");
+      svg.setAttribute("stroke-linejoin", "round");
+      for (const [tag, attrs] of shapes) {
+        const node = document.createElementNS(SVG_NS, tag);
+        for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+        svg.appendChild(node);
+      }
+      if (custom) {
         const text = document.createElementNS(SVG_NS, "text");
         text.setAttribute("x", "12");
         text.setAttribute("y", "15.1");
@@ -82,22 +78,7 @@ export default {
         text.style.fontVariantNumeric = "tabular-nums";
         text.textContent = custom.label;
         svg.appendChild(text);
-        wrap.appendChild(svg);
-        return;
       }
-
-      const lucide = typeof window !== "undefined" ? window.lucide : null;
-      if (!lucide || !lucide.icons || !lucide.createElement) return;
-      const key = toPascalCase(this.name);
-      const iconDef =
-        lucide.icons[key] ||
-        (key === "Home" ? lucide.icons.House : null);
-      if (!iconDef) return;
-      const svg = lucide.createElement(iconDef, {
-        width: this.size,
-        height: this.size,
-        "stroke-width": 2,
-      });
       wrap.appendChild(svg);
     },
   },

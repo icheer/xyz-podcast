@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "vendor": "node scripts/vendor.js",
     "dev": "wrangler dev",
     "dev:scheduled": "wrangler dev --test-scheduled",
     "deploy": "wrangler deploy",

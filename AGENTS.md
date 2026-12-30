@@ -26,13 +26,14 @@
 - **静态资源托管**：Workers Static Assets (`[assets]` 配置 `directory = "./public"`，`binding = "ASSETS"`，`not_found_handling = "single-page-application"`，`run_worker_first = ["/api/*", "/__scheduled"]`)，实现零构建多文件拆分与 SPA History 路由兜底。
   - 若需极简内嵌单文件方案，也可参考 `aigc-gallery` 的 `import indexHtml from "../public/index.html" with { type: "text" }`，但本项目含 3 类视图 + 全局播放器 + 播放列表抽屉，**优先使用 `public/` 多文件 + `[assets]`** 以避免单文件膨胀导致后续 Agent 编辑困难。
 
-### 2.2 前端（零构建，CDN / unpkg）
+### 2.2 前端（零构建，同源静态依赖）
 - **核心框架**：`vue@3.5.45/dist/vue.global.prod.js`（**严格使用 Options API 风格**，不用 `<script setup>` / Composition API / `.vue` 单文件编译）。
 - **路由**：`vue-router@4.6.5/dist/vue-router.global.prod.js`（HTML5 History 模式配合 Worker SPA fallback）。
-- **第三方 JS 库**：`unpkg.com` 链接写明完整版本及文件路径。Vue、Vue Router 和 Lucide 通过 `defer` 按序在应用入口前执行。
+- **第三方 JS 库**。五个库的版本由 `scripts/vendor.js` 固定，产物与许可证提交于 `public/vendor/`。Vue 和 Vue Router 通过 `defer` 按序执行。Lucide 子集由入口预加载，`AppIcon.js` 直接导入。
+- **缓存**。`public/_headers` 为 `/vendor/*.js` 设置一年 immutable 缓存，变更内容必须更换文件名。SW 预缓存 Vue、Vue Router 和 Lucide 子集，DOMPurify 与 SortableJS 按需缓存。第三方脚本按完整 URL 缓存优先，业务资源网络优先。升级预缓存失败时保留旧 SW，成功后只清理本项目旧版外壳。
   - `dompurify@3.4.18/dist/purify.min.js` 在进入单集页时与详情请求并行加载。节目简介在净化完成后渲染，净化不可用时显示提示，播放和评论可照常使用。
   - `sortablejs@1.15.7/Sortable.min.js` 在打开有条目的播放列表时加载。加载失败时仍可使用上移、下移等调序按钮。
-  - `lucide@1.74.0/dist/umd/lucide.min.js` 由 `AppIcon.js` 用于渲染线性图标。
+  - `lucide@1.74.0` 只保留模板与播放模式使用的图标。增删图标后运行 `npm run vendor` 生成带内容摘要的文件并更新引用，升级 SW 缓存版本。此命令仅维护依赖时使用。
 - **脚本组织**：首屏前就必须执行的小段初始化可放在 `index.html`，例如微信字号锁定。通用浏览器辅助逻辑放在已有的 `utils.js`，独立视图和业务模块按职责组织。
 - **图片加载**：组件通过 `v-cover` 设置图片地址，长简介插图在净化后使用同一个 `smallImageUrl`。小宇宙图片 CDN `image.xyzcdn.net` 和榜单图片域名 `xyzrank.justinbot.com` 统一使用单个 `@small`，其他域名及本地图片沿用原地址。榜单代理缩略图加载失败且路径中包含可还原的 HTTPS 原图地址时，`v-cover` 重试一次原图，仍失败则使用占位图。
 - **CSS 设计**：原生 CSS 变量 + 移动优先响应式布局（`< 768px` 手机卡片流，`>= 768px` PC 自适应宽布局/表格）；**浅色高对比播客风**，并通过 CSS 变量预留后续夜间模式扩展能力。
@@ -72,10 +73,13 @@ xyz-podcast/
 │       ├── freshness.js      # 转发导出 public/js/freshness.js（前后端共享的榜单过期判断）
 │       ├── http.js           # JSON 响应、CORS/缓存头、参数与 ID 白名单校验
 │       └── parser.js         # 转发导出 public/js/xyzParser.js（前后端共享单一解析器）
+├── scripts/vendor.js         # 维护固定依赖、许可证及 Lucide 子集
 ├── public/
-│   ├── index.html            # SPA 入口 HTML（引入 CDN Vue3 / Router / unpkg 依赖 + PWA meta）
+│   ├── index.html            # SPA 入口 HTML（本地 Vue3 / Router、图标模块预加载与 PWA meta）
+│   ├── _headers              # 版本化脚本的 HTTP 缓存头
+│   ├── vendor/               # 固定版本的第三方脚本、图标和许可证
 │   ├── site.webmanifest      # PWA 清单（standalone 沉浸式 + 图标声明）
-│   ├── sw.js                 # 轻量 Service Worker（静态壳网络优先，不缓存 /api/* 与跨域请求）
+│   ├── sw.js                 # Service Worker（业务资源网络优先，第三方库缓存优先，跳过 API 与跨域请求）
 │   ├── icon.svg              # 矢量应用图标
 │   ├── icon.png              # 256x256 Apple Touch 图标
 │   ├── icon-192.png          # 192x192 PWA 图标
@@ -91,7 +95,7 @@ xyz-podcast/
 │       ├── freshness.js      # 榜单数据是否已过期（25 小时），页面提示与 /api/health 共用
 │       ├── components/
 │       │   ├── AboutDialog.js    # 项目介绍模态框、桌面端快捷键说明与 GitHub 入口
-│       │   ├── AppIcon.js        # Lucide UMD SVG 安全包装组件（避免 Vue VDOM 冲突）
+│       │   ├── AppIcon.js        # 用本地 Lucide 图标数据和自定义快进快退图标渲染 SVG
 │       │   ├── LibraryDrawer.js  # 本地「我的收听」抽屉（关注播客、收听历史、JSON 备份恢复、OPML 导出）
 │       │   ├── RankBoard.js      # 4 榜单展示组件（虚拟滚动卡片/表格、搜索/排序/加载更多、关注标记）
 │       │   ├── PodcastView.js    # 播客频道页（简介 + 关注播客 + 最新 15 集 + 快捷播放/加队列）
@@ -111,6 +115,7 @@ xyz-podcast/
     ├── parser.test.js
     ├── schema.test.js
     ├── smoke.test.js          # 冒烟：每个模块可解析、导入的导出存在、组件模板可被 Vue 编译器编译
+    ├── sw.test.js             # 版本化依赖缓存及网络边界
     └── sync.test.js           # 同步状态机：接力、查询预算、断点续传、加锁、退避、兜底窗口与告警
 ```
 
@@ -342,6 +347,7 @@ npm run deploy               # npx wrangler deploy
 ## 9. 当前进度与交接快照
 
 - **最后更新** 2026-12-30
+- **同源依赖和缓存**。`PERF-06` 本地固定五个库，Lucide 子集 52 个图标。资源版本为 `app.js?v=59`、`app.css?v=50`、SW 缓存 `v38`。本地 Wrangler 和 Chrome Headless Shell 的 390px、1280px 验证首屏三库、按需两库、清除 HTTP 缓存后离线启动及旧 SW 升级失败回退。单测 92/92。
 - **榜单、详情与播放界面**。`UI-44` 精简榜单导航和筛选栏，调整排名、统计行、详情页操作及播放器。Chrome Headless Shell 在 320 至 1440px 共 11 种宽度验证四榜和虚拟滚动，另测分享链接、横滑、详情、播放和弹层返回。用本地快照及测试音频，未部署。`npm run check` 通过，单测 89/89。资源版本为 `app.js?v=58`、`app.css?v=50` 和 Service Worker 缓存 `v37`。
 - **榜单更新提示**。`UI-43` 在页面榜单超过 25 小时后复查服务端元信息，发现近期完整榜单后提供「刷新页面」按钮。Chromium 和 WebKit 验证网络失败、旧版和新版响应、切榜与实际刷新，单测 89/89。资源版本为 `app.js?v=57`、`app.css?v=49` 和 Service Worker 缓存 `v36`。
 - **已播节目自动出队**。`UI-42` 在播放结束时移除当前条目并保存历史，删除队列的「清已播」操作，升级时过滤旧队列。Chromium 和 WebKit 使用真实音频验证旧队列清理、自动连播、最后一集播完、刷新和睡眠定时，单测 88/88。资源版本为 `app.js?v=56`、`app.css?v=48` 和 Service Worker 缓存 `v35`。
@@ -414,4 +420,4 @@ npm run deploy               # npx wrangler deploy
 - **最新 P3 样式与代码架构整理（2026-11-18）**：`REFACTOR-P3` 已完成落盘：
   - **`public/css/app.css` 单源化级联重构**：彻底消除多轮迭代追加在尾部的 ~80 处重复选择器覆盖与 5 处分散 `@media (min-width: 768px)`，按职责重组为 11 个单源章节（Design Tokens、Reset & Primitives、Header、About Dialog、Board Toolbar & Skeletons、Mobile Rank Cards、Desktop Rank Table、Detail Pages/Shownotes/Comments、Mini & Full Player、Drawers/Toast/Transitions、Consolidated Breakpoints），100% 保持已验收的视觉表现与优先级。
   - **跨组件去重、队列背景进度条、原地二次确认与 Android PWA 导航栏修复**：`PlaylistDrawer` 移除易被长播客名截断的行内橙色 `已听 n%` 文本，改用基于 `--listen-pct` 的条目左→右柔和背景色填充；`utils.js` 新增 `inlineConfirmMixin` 为播放列表「清空」与收听历史「清空历史」提供无弹窗的**红色原地二次确认**（首次点击变红为「确认清空」并保持 3.5 秒，再次点击执行且仍保留底部 5 秒撤销，点击面板其余位置/切 Tab/按 Esc 自动解除），抽离 `computeProgressPercent` 与 `formatProgressBadge` 统一四处收听进度逻辑；`api.js` 为前端内存详情缓存增加 `MAX_DETAIL_CACHE = 60` FIFO 淘汰上限；`site.webmanifest` 移除写死的品牌橙 `"theme_color": "#e04f26"`（并将 `background_color` 对齐 `#f7f4ec`），交由 `index.html` 的浅/深双 `prefers-color-scheme` `<meta name="theme-color">` 与运行时脚本控制状态栏，避免 Android Chrome WebAPK（如 Pixel 4 XL 三键导航栏）将底部虚拟导航栏静态染成刺眼橙色。资源版本升至 `app.css?v=33`、`app.js?v=35`，`sw.js` 升至 `v8`。
-- **当前仓库状态**。`npm test` **89/89** 全部通过；仓库已关联 Cloudflare Workers Builds，推送到 `origin/main` 后自动构建部署上线（`https://xyz.keyi.ma`）。
+- **当前仓库状态**。`npm test` **92/92** 全部通过；仓库已关联 Cloudflare Workers Builds，推送到 `origin/main` 后自动构建部署上线（`https://xyz.keyi.ma`）。

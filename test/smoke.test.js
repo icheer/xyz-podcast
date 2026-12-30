@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { compile } from "@vue/compiler-dom";
+import { usedLucideIcons } from "../scripts/vendor.js";
 
 // None of these modules is bundled or type-checked anywhere: a syntax error,
 // a missing export or a broken template only shows up in the browser.
@@ -16,8 +17,9 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 // their imports checked without running them.
 const ENTRY = "public/js/app.js";
 const NOT_IMPORTED = [ENTRY, "public/sw.js"];
-const runsOnImport = (file) => !NOT_IMPORTED.includes(file) && !file.startsWith("test/");
-const SCRIPT_DIRS = ["src", "public", "test"];
+const runsOnImport = (file) => !NOT_IMPORTED.includes(file) && !file.startsWith("test/") &&
+  !file.startsWith("public/vendor/");
+const SCRIPT_DIRS = ["src", "public", "scripts", "test"];
 const EXTRA_SCRIPTS = ["eslint.config.js"];
 
 function listScripts(relativeDir, out = []) {
@@ -64,7 +66,7 @@ test("every import resolves to an export of its module", async () => {
   for (const file of scripts) {
     const source = read(file);
     for (const [, clause, specifier] of source.matchAll(/^import\s+([^;]*?)\s+from\s+["']([^"']+)["'];?/gm)) {
-      if (!specifier.startsWith(".")) continue; // bare specifiers are CDN globals, not Node modules
+      if (!specifier.startsWith(".")) continue;
       const namespace = await load(file, specifier);
       const braces = clause.match(/\{([^}]*)\}/);
       const named = (braces ? braces[1] : "")
@@ -104,11 +106,32 @@ test("every component template compiles with the page's Vue version", async () =
 
 test("the template compiler used by the tests matches the Vue build the page loads", () => {
   const page = read("public/index.html");
-  const loaded = page.match(/vue@([\d.]+)\/dist\/vue\.global\.prod\.js/)?.[1];
+  const loaded = page.match(/\/vendor\/vue-([\d.]+)\.min\.js/)?.[1];
   const compiler = JSON.parse(
     readFileSync(new URL("../node_modules/@vue/compiler-dom/package.json", import.meta.url), "utf8")
   ).version;
 
-  assert.ok(loaded, "index.html should load vue@<version>/dist/vue.global.prod.js");
+  assert.ok(loaded, "index.html should load the local Vue production build");
   assert.equal(compiler, loaded, "bump @vue/compiler-dom in package.json together with the Vue version in index.html");
+});
+
+test("local dependencies are versioned, with only startup scripts precached", async () => {
+  const page = read("public/index.html");
+  const utils = read("public/js/utils.js");
+  const worker = read("public/sw.js");
+  assert.doesNotMatch(page + utils, /unpkg\.com/);
+  const paths = source => [...source.matchAll(/"(\/vendor\/[^"]+\.js)"/g)].map(m => m[1]).sort();
+  const initial = paths(page);
+  const lazy = paths(utils);
+  assert.equal(initial.length, 3);
+  assert.equal(lazy.length, 2);
+  assert.deepEqual(paths(worker), initial);
+  for (const file of [...initial, ...lazy]) {
+    assert.match(file, /-\d+\.\d+\.\d+[.-]/);
+    assert.ok(scripts.includes("public" + file), file);
+  }
+  const iconFile = initial.find(file => file.startsWith("/vendor/lucide-"));
+  assert.ok(read("public/js/components/AppIcon.js").includes(iconFile));
+  const { default: icons } = await import("../public" + iconFile);
+  assert.deepEqual(Object.keys(icons).sort(), usedLucideIcons(), "regenerate icons with npm run vendor");
 });

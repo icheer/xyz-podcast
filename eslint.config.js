@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import globals from "globals";
 
 export default [
-  { ignores: [".wrangler/", ".claude/", ".agents/", ".codex/"] },
+  { ignores: [".wrangler/", ".claude/", ".agents/", ".codex/", "public/vendor/"] },
   js.configs.recommended,
   {
     files: ["src/**/*.js"],
@@ -17,7 +17,7 @@ export default [
     languageOptions: { globals: { ...globals.worker, ...globals.serviceworker } },
   },
   {
-    files: ["test/**/*.js", "eslint.config.js"],
+    files: ["test/**/*.js", "scripts/**/*.js", "eslint.config.js"],
     languageOptions: { globals: globals.node },
   },
   {

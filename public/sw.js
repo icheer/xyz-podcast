@@ -1,6 +1,10 @@
-const CACHE_NAME = "xyz-podcast-shell-v37";
+const CACHE_PREFIX = "xyz-podcast-shell-";
+const CACHE_NAME = CACHE_PREFIX + "v38";
 const SHELL_ASSETS = [
   "/",
+  "/vendor/vue-3.5.45.min.js",
+  "/vendor/vue-router-4.6.5.min.js",
+  "/vendor/lucide-1.74.0-a7a6294f23d2.js",
   "/css/app.css",
   "/js/app.js",
   "/js/api.js",
@@ -29,7 +33,6 @@ self.addEventListener("install", (event) => {
     caches
       .open(CACHE_NAME)
       .then((cache) => cache.addAll(SHELL_ASSETS))
-      .catch(() => {})
       .then(() => self.skipWaiting())
   );
 });
@@ -40,7 +43,7 @@ self.addEventListener("activate", (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+          keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME).map((k) => caches.delete(k))
         )
       )
       .then(() => self.clients.claim())
@@ -61,30 +64,36 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  const isNavigation = req.mode === "navigate";
-
-  // Network-first so deployments take effect immediately; safe per-type offline fallback
-  event.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res && res.status === 200 && res.type === "basic") {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
-        }
-        return res;
-      })
-      .catch(async () => {
-        const exact = await caches.match(req);
-        if (exact) return exact;
-        if (isNavigation) {
-          const shell = await caches.match("/");
-          if (shell) return shell;
-        } else {
-          // Match static JS/CSS across version query strings (?v=...) without returning HTML
-          const ignoreQuery = await caches.match(url.pathname, { ignoreSearch: true });
-          if (ignoreQuery) return ignoreQuery;
-        }
-        throw new Error("Network unavailable and asset is not cached");
-      })
-  );
+  event.respondWith(serveAsset(event, url));
 });
+
+async function serveAsset(event, url) {
+  const req = event.request;
+
+  // Only versioned vendor scripts are immutable. Lazy libraries enter on first use.
+  const vendor = url.pathname.startsWith("/vendor/") && url.pathname.endsWith(".js");
+  if (vendor) {
+    const cached = await caches.match(req, { cacheName: CACHE_NAME }).catch(() => null);
+    if (cached) return cached;
+  }
+
+  let response;
+  try {
+    response = await fetch(req);
+  } catch (error) {
+    if (vendor) throw error;
+    const shell = await caches.open(CACHE_NAME);
+    const cached = await shell.match(req) || (req.mode === "navigate"
+      ? await shell.match("/")
+      : await shell.match(url.pathname, { ignoreSearch: true }));
+    if (cached) return cached;
+    throw error;
+  }
+
+  if (response.status === 200 && response.type === "basic" &&
+      (!vendor || /javascript/i.test(response.headers.get("content-type")))) {
+    const copy = response.clone();
+    event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(req, copy)).catch(() => {}));
+  }
+  return response;
+}

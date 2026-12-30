@@ -1,7 +1,7 @@
 # XYZ Podcast · 小宇宙热榜收听端
 
 > 基于 [xyzrank.com](https://xyzrank.com/) 热门榜单数据与 [xiaoyuzhoufm.com](https://www.xiaoyuzhoufm.com/) 公开内容构建的**移动端优先、兼顾 PC 端**播客发现与在线收听 Web 应用（支持 PWA 添加到主屏幕）。
-> 后端运行于 **Cloudflare Workers + Cloudflare D1 (SQLite)**，前端采用**零构建 CDN Vue 3 (Options API)**。
+> 后端运行于 **Cloudflare Workers + Cloudflare D1 (SQLite)**，前端采用**零构建 Vue 3 (Options API)，第三方脚本随站点发布**。
 
 ---
 
@@ -31,7 +31,7 @@
   - 在「我的收听」的「关注播客」Tab 点击「手动添加」，输入小宇宙 PID 或频道链接，即可关注榜单未收录的播客。
   - **PC 桌面端全局快捷键**：非输入状态下支持 `Space` 播放/暂停、`←` / `→` 快退 15 秒 / 快进 30 秒、`[` / `]` 调节倍速、`M` 静音切换、`/` 快速聚焦榜单搜索框。
   - **`localStorage` 持久化** (`xyzp_v1_*`)：自动保存关注列表、播放队列、偏好设置与最近 200 集收听进度，刷新或下次打开自动断点续播。
-- **PWA 沉浸式体验**：内置 `site.webmanifest`、安全区分导航与静态资源的网络优先 `sw.js`、矢量及多尺寸图标（`192/256/512`）与零闪白深/浅色双主题（支持首次跟随系统主题）。
+- **PWA 沉浸式体验**：内置 `site.webmanifest`、区分业务资源与版本化依赖缓存策略的 `sw.js`、矢量及多尺寸图标（`192/256/512`）与零闪白深/浅色双主题（支持首次跟随系统主题）。
 
 ---
 
@@ -230,10 +230,13 @@ xyz-podcast/
 │   └── utils/
 │       ├── http.js           # JSON 响应、ID 校验与参数工具
 │       └── parser.js         # 重导出 public/js/xyzParser.js
+├── scripts/vendor.js         # 按需更新第三方脚本、图标和许可证
 ├── public/
-│   ├── index.html            # SPA 入口（CDN Vue 3 Options API + unpkg 依赖 + PWA meta）
+│   ├── index.html            # SPA 入口（Vue 3 Options API + PWA meta）
+│   ├── vendor/               # 同源脚本、精简 Lucide 图标和 LICENSES.txt
+│   ├── _headers              # 版本化脚本的缓存头
 │   ├── site.webmanifest      # PWA 清单
-│   ├── sw.js                 # Service Worker（静态壳网络优先）
+│   ├── sw.js                 # Service Worker（业务资源网络优先，第三方库缓存优先）
 │   ├── icon.svg / icon*.png  # 应用图标（SVG + 192 / 256 / 512 PNG）
 │   ├── css/app.css           # 移动优先双主题样式系统
 │   └── js/
@@ -298,6 +301,12 @@ npm run check               # 等于上面两条；npm run deploy 前会自动�
 ```
 
 `npm test` 除了各模块的单元测试，还会检查所有前端模块能否解析、导入是否存在、Vue 模板能否编译，因此需要 Node.js 22.13 或更高版本。
+
+### 5. 维护前端依赖
+
+五个库随站点发布，正常开发与部署无需生成文件。Service Worker 预缓存 Vue、Vue Router 和 Lucide 图标。DOMPurify 和 SortableJS 在查看单集、打开有内容的队列时分别加载并缓存。已缓存的页面外壳可以离线启动，榜单、节目详情和音频仍需联网。
+
+增删图标或升级依赖时，运行 `npm run vendor` 重新生成 `public/vendor/` 和许可证。脚本会自动更新图标文件名和引用。升级其他库时在 `scripts/vendor.js` 修改版本，同步修改引用并移除旧文件。更新后递增 `public/sw.js` 的缓存版本，运行 `npm run check` 并提交生成的文件。
 
 ---
 
