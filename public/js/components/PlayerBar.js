@@ -47,11 +47,6 @@ export default {
     loopLabel() {
       return LOOP_LABELS[this.player.loopMode] || "顺序播放";
     },
-    loopIcon() {
-      if (this.player.loopMode === "repeat-one") return "repeat-1";
-      if (this.player.loopMode === "repeat-all") return "repeat";
-      return "arrow-right";
-    },
     rates() {
       return PLAYBACK_RATES;
     },
@@ -308,7 +303,9 @@ export default {
             </button>
 
             <button type="button" class="util-btn" @click="playerActions.cycleLoopMode()">
-              <app-icon :name="loopIcon" :size="18" />
+              <app-icon v-if="player.loopMode === 'repeat-one'" name="repeat-1" :size="18" />
+              <app-icon v-else-if="player.loopMode === 'repeat-all'" name="repeat" :size="18" />
+              <app-icon v-else name="arrow-right" :size="18" />
               <span>{{ loopLabel }}</span>
             </button>
 

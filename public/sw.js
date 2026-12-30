@@ -1,10 +1,12 @@
 const CACHE_PREFIX = "xyz-podcast-shell-";
-const CACHE_NAME = CACHE_PREFIX + "v39";
+const ICON_MODULE = "/vendor/lucide-1.74.0-a7a6294f23d2.js";
+// Keep the active shell intact while installing a different icon subset.
+const CACHE_NAME = CACHE_PREFIX + "v40-" + ICON_MODULE.split("/").pop();
 const SHELL_ASSETS = [
   "/",
   "/vendor/vue-3.5.45.min.js",
   "/vendor/vue-router-4.6.5.min.js",
-  "/vendor/lucide-1.74.0-a7a6294f23d2.js",
+  ICON_MODULE,
   "/css/app.css",
   "/js/app.js",
   "/js/api.js",

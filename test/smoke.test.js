@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { compile } from "@vue/compiler-dom";
-import { usedLucideIcons } from "../scripts/vendor.js";
+import { templateIcons, usedLucideIcons } from "../scripts/vendor.js";
 
 // None of these modules is bundled or type-checked anywhere: a syntax error,
 // a missing export or a broken template only shows up in the browser.
@@ -133,5 +133,16 @@ test("local dependencies are versioned, with only startup scripts precached", as
   const iconFile = initial.find(file => file.startsWith("/vendor/lucide-"));
   assert.ok(read("public/js/components/AppIcon.js").includes(iconFile));
   const { default: icons } = await import("../public" + iconFile);
-  assert.deepEqual(Object.keys(icons).sort(), usedLucideIcons(), "regenerate icons with npm run vendor");
+  assert.deepEqual(Object.keys(icons).sort(), usedLucideIcons(), "regenerate icons with npm run icons");
+});
+
+test("icon extraction follows Vue branches and excludes comments and condition values", () => {
+  const names = templateIcons(`
+    <!-- <app-icon name="unused" /> -->
+    <app-icon name='clock-4' />
+    <app-icon :name="theme === 'dark' ? 'sun' : count > 0 ? 'moon' : 'star'" />
+    <AppIcon v-bind:name="'volume-2'" />
+  `, "example");
+  assert.deepEqual(names, ["clock-4", "sun", "moon", "star", "volume-2"]);
+  assert.throws(() => templateIcons('<app-icon :name="unknown" />', "example"), /example: cannot determine/);
 });

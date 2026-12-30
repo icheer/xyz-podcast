@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "icons": "node scripts/vendor.js --icons",
     "vendor": "node scripts/vendor.js",
     "dev": "wrangler dev",
     "dev:scheduled": "wrangler dev --test-scheduled",
@@ -13,13 +14,14 @@
     "test": "node --test test/*.test.js",
     "lint": "eslint .",
     "check": "npm run lint && npm test",
-    "predeploy": "npm run check"
+    "predeploy": "npm run icons && npm run check"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@vue/compiler-dom": "3.5.45",
     "eslint": "^10.15.0",
     "globals": "^17.14.0",
+    "lucide": "1.74.0",
     "wrangler": "^4.0.0"
   }
 }

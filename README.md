@@ -1,7 +1,7 @@
 # XYZ Podcast · 小宇宙热榜收听端
 
 > 基于 [xyzrank.com](https://xyzrank.com/) 热门榜单数据与 [xiaoyuzhoufm.com](https://www.xiaoyuzhoufm.com/) 公开内容构建的**移动端优先、兼顾 PC 端**播客发现与在线收听 Web 应用（支持 PWA 添加到主屏幕）。
-> 后端运行于 **Cloudflare Workers + Cloudflare D1 (SQLite)**，前端采用**零构建 Vue 3 (Options API)，第三方脚本随站点发布**。
+> 后端运行于 **Cloudflare Workers + Cloudflare D1 (SQLite)**，前端采用 **Vue 3 (Options API)**，无需打包应用，第三方脚本随站点发布。
 
 ---
 
@@ -73,7 +73,7 @@ migrations_dir = "migrations"
 
 命令只需粘贴到 Cloudflare 的配置框，由 Cloudflare 执行。它会先应用尚未执行的 D1 迁移，再发布 Worker 和 `public/` 静态资源；后续部署不会重复执行已完成的迁移。参见 [构建配置](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) 与 [D1 迁移说明](https://developers.cloudflare.com/d1/reference/migrations/)。
 
-**部署前会自动检查。** `npm run deploy` 通过 npm 的 `predeploy` 钩子先执行 `npm run check`（ESLint 和全部测试，含前端模块与模板的冒烟检查）；任何一项失败都会让这次构建失败，不会发布。检查发生在 D1 迁移之后；如果希望先检查再迁移，把部署命令改成 `npm run check && npm run db:migrate:remote && npm run deploy`。仓库自带的 GitHub Actions 工作流在推送到 `main` 和提交 Pull Request 时运行同一套检查。
+**部署前自动精简图标并检查代码。** 上面的命令先应用 D1 迁移，再由 `npm run deploy` 自动触发 `predeploy`。它会先生成页面用到的 Lucide 图标，再运行 ESLint 和全部测试。任一步失败都会阻止 Worker 发布，已执行的迁移会保留。GitHub Actions 在推送到 `main` 和提交 Pull Request 时运行相同的 `npm run predeploy`，不发布也不连接 D1。
 
 **部署令牌需要包含 D1 权限。** 在构建设置的 **API token** 中选择具备目标账号 `Workers Scripts:Edit` 和 `D1:Edit` 等所需部署权限的令牌。Cloudflare 自动创建的构建令牌默认权限列表未包含 D1；可在 **个人资料 → API Tokens** 编辑该令牌、保留原有部署权限并补上 **Account → D1 → Edit**，或创建具有相应权限的令牌后在构建设置中选择它。详见 [Workers Builds 令牌权限](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#api-token)。令牌不需要写进仓库。
 
@@ -297,7 +297,8 @@ curl "http://127.0.0.1:8787/__scheduled?cron=0-30/2+0,2,10+*+*+*"
 ```bash
 npm run lint
 npm test
-npm run check               # 等于上面两条；npm run deploy 前会自动执行
+npm run check               # 执行上面两项检查
+npm run predeploy           # 先生成图标，再运行检查，不发布
 ```
 
 `npm test` 除了各模块的单元测试，还会检查所有前端模块能否解析、导入是否存在、Vue 模板能否编译，因此需要 Node.js 22.13 或更高版本。
@@ -306,7 +307,11 @@ npm run check               # 等于上面两条；npm run deploy 前会自动�
 
 五个库随站点发布，正常开发与部署无需生成文件。Service Worker 预缓存 Vue、Vue Router 和 Lucide 图标。DOMPurify 和 SortableJS 在查看单集、打开有内容的队列时分别加载并缓存。已缓存的页面外壳可以离线启动，榜单、节目详情和音频仍需联网。
 
-增删图标或升级依赖时，运行 `npm run vendor` 重新生成 `public/vendor/` 和许可证。脚本会自动更新图标文件名和引用。升级其他库时在 `scripts/vendor.js` 修改版本，同步修改引用并移除旧文件。更新后递增 `public/sw.js` 的缓存版本，运行 `npm run check` 并提交生成的文件。
+部署会自动从 Vue 模板提取图标，支持固定名称和条件表达式，例如 `<app-icon :name="playing ? 'pause' : 'play'" />`。复杂状态可用 `v-if` 分支明确写出图标名。名称拼错或无法确定时会停止发布。图标子集变化时文件名、入口引用和 Service Worker 缓存键会一起更新。
+
+本地新增图标后可运行 `npm run icons` 立即预览。自动部署只更新构建目录，不会把生成文件写回 Git。若要让仓库里的静态文件和本地预览一致，提交生成的文件及引用即可。
+
+只有升级依赖时才需要运行 `npm run vendor` 刷新第三方文件和许可证。Lucide 版本通过 `npm install -D -E lucide@版本号` 更新，其他库的版本位于 `scripts/vendor.js`。升级后同步修改对应引用，移除旧文件，递增 `public/sw.js` 的外壳版本并运行 `npm run predeploy`。
 
 ---
 
