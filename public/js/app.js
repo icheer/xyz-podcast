@@ -202,6 +202,9 @@ const AppRoot = {
     boardTabs() {
       return BOARD_TABS;
     },
+    activeBoardIndex() {
+      return this.boardTabs.findIndex(tab => tab.board === this.$route.meta.board);
+    },
     isBoardRoute() {
       return Boolean(this.$route.meta?.board);
     },
@@ -471,7 +474,7 @@ const AppRoot = {
       }
 
       this._lastBoardTabClick = event.detail ? { board: tab.board, time: now } : null;
-      if (this.$route.path === tab.path) {
+      if (this.$route.meta.board === tab.board) {
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
     },
@@ -513,8 +516,7 @@ const AppRoot = {
       const dy = touch.clientY - swipe.y;
       if (Math.abs(dx) < 64 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
       this._boardSwipeClickUntil = performance.now() + 350;
-      const index = BOARD_TABS.findIndex(tab => tab.path === swipe.path);
-      const next = BOARD_TABS[index + (dx < 0 ? 1 : -1)];
+      const next = BOARD_TABS[this.activeBoardIndex + (dx < 0 ? 1 : -1)];
       if (next) this.$router.replace(next.path);
     },
     cancelBoardSwipe() {
@@ -572,7 +574,7 @@ const AppRoot = {
     },
     applyTheme() {
       document.documentElement.setAttribute("data-theme", this.theme);
-      const color = this.theme === "dark" ? "#111114" : "#f7f4ec";
+      const color = this.theme === "dark" ? "#101114" : "#f6f6f8";
       document.querySelectorAll('meta[name="theme-color"]').forEach((el) => {
         el.setAttribute("content", color);
       });
@@ -1169,9 +1171,7 @@ const AppRoot = {
               :aria-expanded="isBoardRoute ? aboutOpen : null"
               @click="onBrandClick"
             >
-              <div class="brand-mark">
-                <app-icon name="headphones" :size="18" />
-              </div>
+              <img class="brand-mark" src="/icon.svg" alt="" />
               <div style="min-width:0;">
                 <div class="brand-title">小宇宙播客热榜</div>
                 <div
@@ -1214,7 +1214,7 @@ const AppRoot = {
                 title="打开播放列表"
               >
                 <app-icon name="list-music" :size="16" />
-                <span class="tabular">{{ player.queue.length }}</span>
+                <span v-if="player.queue.length" class="tabular">{{ player.queue.length }}</span>
               </button>
 
               <button
@@ -1229,14 +1229,15 @@ const AppRoot = {
           </div>
 
           <div class="header-controls" v-if="isBoardRoute">
-            <nav class="board-tabs" aria-label="榜单切换">
+            <nav class="board-tabs" aria-label="榜单切换"
+              :style="{ '--active-index': activeBoardIndex }">
               <router-link
-                v-for="tab in boardTabs"
+                v-for="(tab, index) in boardTabs"
                 :key="tab.path"
                 :to="tab.path"
                 replace
                 class="board-tab"
-                :class="{ active: $route.path === tab.path }"
+                :class="{ active: activeBoardIndex === index }"
                 title="双击刷新榜单"
                 @click="onBoardTabClick(tab, $event)"
               >{{ tab.label }}</router-link>
@@ -1249,9 +1250,10 @@ const AppRoot = {
                 v-model="searchQuery"
                 type="search"
                 class="search-input"
-                placeholder="搜索单集、播客、主播或分类... (按 / 聚焦)"
+                placeholder="搜索单集、播客、主播或分类"
                 aria-label="搜索榜单"
               />
+              <kbd v-if="!searchQuery" class="search-shortcut" aria-hidden="true">/</kbd>
               <button
                 v-if="searchQuery"
                 type="button"

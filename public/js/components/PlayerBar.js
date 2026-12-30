@@ -183,14 +183,18 @@ export default {
 
       <!-- Fullscreen Expanded Player Overlay -->
       <transition name="player-sheet"><div v-if="player.expanded" v-dialog-focus="() => playerActions.setExpanded(false)" class="full-player-overlay" role="dialog" aria-modal="true" aria-label="播控页">
+        <div v-if="track.image" class="player-ambience" aria-hidden="true">
+          <img v-cover="track.image" alt="" />
+        </div>
         <div class="full-player-inner">
           <div class="full-player-head">
             <button type="button" class="icon-btn" @click="playerActions.setExpanded(false)">
               <app-icon name="chevron-down" :size="18" />
               <span>收起</span>
             </button>
-            <div style="display:flex;align-items:center;gap:6px;">
-              <span style="font-size: 13px; color: var(--text-muted); font-weight: 600;">正在收听</span>
+            <div class="player-status">
+              <span v-if="player.isPlaying" class="playing-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              <span>{{ player.isBuffering ? '正在缓冲' : player.isPlaying ? '正在收听' : '已暂停' }}</span>
               <button
                 type="button"
                 class="icon-btn mute-toggle-btn"

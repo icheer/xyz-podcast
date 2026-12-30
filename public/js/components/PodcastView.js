@@ -205,7 +205,7 @@ export default {
             <button
               v-if="episodes.length > 0"
               type="button"
-              class="btn sm"
+              class="btn sm enqueue-all"
               @click="enqueueAll"
             >
               <app-icon name="list-music" :size="15" />

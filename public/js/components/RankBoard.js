@@ -11,7 +11,7 @@ import {
 import AppIcon from "./AppIcon.js";
 
 const MOBILE_ROW_DEFAULT_HEIGHT = 128;
-const DESKTOP_ROW_DEFAULT_HEIGHT = 70;
+const DESKTOP_ROW_DEFAULT_HEIGHT = 80;
 const VIRTUAL_OVERSCAN_PX = 520;
 
 const EPISODE_SORTS = [
@@ -130,6 +130,10 @@ export default {
     },
     refreshVersion() {
       this.resetAndFetch({ reload: true });
+    },
+    showMetrics() {
+      this._desktopHeights = Object.create(null);
+      this.$nextTick(() => this.updateVirtualRange({ measure: true }));
     },
   },
   mounted() {
@@ -274,7 +278,7 @@ export default {
         if (cache[idx] !== undefined) continue;
         const rectH = el.getBoundingClientRect().height;
         if (!(rectH > 0)) continue;
-        cache[idx] = this.isDesktop ? rectH : rectH + 10;
+        cache[idx] = rectH;
         changed = true;
       }
       return changed;
@@ -519,25 +523,36 @@ export default {
       <div v-else-if="staleDataText" class="sync-stale-note" role="status">{{ staleDataText }}</div>
       <div class="board-toolbar">
         <div class="toolbar-filters">
-          <select class="select-ctrl" v-model="selectedGenre" @change="onGenreChange" aria-label="按分类筛选">
-            <option value="all">全部分类</option>
-            <option v-for="g in genreOptions" :key="g.genre" :value="g.genre">
-              {{ g.genre }} ({{ g.count }})
-            </option>
-          </select>
-
-          <select class="select-ctrl" :value="sortField" @change="onSortSelectChange" aria-label="排序字段">
-            <option v-for="opt in sortOptions" :key="opt.key" :value="opt.key">
-              {{ opt.label }}
-            </option>
-          </select>
-
-          <select class="select-ctrl direction-ctrl" :value="sortDir" @change="sortDir = $event.target.value; resetAndFetch()" aria-label="排序方向">
-            <option value="asc">升序 ↑</option><option value="desc">降序 ↓</option>
-          </select>
+          <div class="filter-field">
+            <app-icon name="layout-grid" :size="15" class="filter-icon" />
+            <select class="select-ctrl" v-model="selectedGenre" @change="onGenreChange" aria-label="按分类筛选">
+              <option value="all">全部分类</option>
+              <option v-for="g in genreOptions" :key="g.genre" :value="g.genre">
+                {{ g.genre }} ({{ g.count }})
+              </option>
+            </select>
+            <app-icon name="chevron-down" :size="13" />
+          </div>
+          <div class="filter-field">
+            <app-icon name="list-filter" :size="16" class="filter-icon" />
+            <select class="select-ctrl" :value="sortField" @change="onSortSelectChange" aria-label="排序字段">
+              <option v-for="opt in sortOptions" :key="opt.key" :value="opt.key">
+                {{ opt.label }}
+              </option>
+            </select>
+            <app-icon name="chevron-down" :size="13" />
+          </div>
+          <button class="direction-ctrl" type="button" @click="toggleSortDir"
+            :aria-label="sortDir === 'asc' ? '升序，切换到降序' : '降序，切换到升序'">
+            <app-icon :name="sortDir === 'asc' ? 'arrow-up-narrow-wide' : 'arrow-down-wide-narrow'" :size="16" />
+            <span>{{ sortDir === 'asc' ? '升序' : '降序' }}</span>
+          </button>
         </div>
 
-        <button v-if="isDesktop" class="btn sm metrics-toggle" type="button" :aria-pressed="showMetrics" @click="showMetrics = !showMetrics">{{ showMetrics ? '精简指标' : '更多指标' }}</button>
+        <button v-if="isDesktop" class="btn sm metrics-toggle" type="button" :aria-pressed="showMetrics" @click="showMetrics = !showMetrics">
+          <app-icon name="columns-3" :size="15" />
+          {{ showMetrics ? '精简指标' : '更多指标' }}
+        </button>
         <div class="board-summary tabular" v-if="fetched">
           共 {{ total.toLocaleString() }} 条
         </div>
@@ -556,7 +571,7 @@ export default {
         暂无匹配的榜单记录，请尝试更换搜索词或分类。
       </div>
 
-      <!-- Mobile Card Stream (Editorial 2-Zone, Virtualized) -->
+      <!-- Mobile virtual list -->
       <div
         v-if="items.length > 0 && !isDesktop"
         ref="cardsContainer"
@@ -568,6 +583,7 @@ export default {
           :key="entry.key"
           :data-vindex="entry.index"
           class="rank-card"
+          :class="{ 'is-playing': isEpisodeBoard && isCurrentPlaying(entry.item.eid) }"
           @click="openItem(entry.item)"
         >
           <div class="card-main-row">
@@ -624,12 +640,13 @@ export default {
                 :class="{ active: isCurrentPlaying(entry.item.eid) }"
                 :disabled="busyMap[entry.item.eid]"
                 @click="handleQuickEpisodeAction(entry.item, 'play')"
+                :aria-label="quickPlayTitle(entry.item.eid)"
                 :title="quickPlayTitle(entry.item.eid)"
               >
-                <app-icon v-if="busyMap[entry.item.eid]" name="loader-circle" :size="13" />
+                <app-icon v-if="busyMap[entry.item.eid]" name="loader-circle" class="buffering-icon" :size="13" />
                 <app-icon v-else-if="isCurrentPlaying(entry.item.eid)" name="pause" :size="13" />
-                <app-icon v-else name="play" :size="13" />
-                <span>{{ isCurrentPlaying(entry.item.eid) ? '暂停' : '播放' }}</span>
+                <app-icon v-else name="play" :size="12" />
+                <span class="play-label">{{ isCurrentPlaying(entry.item.eid) ? '暂停' : '播放' }}</span>
               </button>
               <button
                 type="button"
@@ -706,12 +723,13 @@ export default {
               v-for="entry in visibleEntries"
               :key="entry.key"
               :data-vindex="entry.index"
+              :class="{ 'is-playing': isCurrentPlaying(entry.item.eid) }"
               @click="openItem(entry.item)"
             >
               <td>
                 <div class="table-rank-cell tabular">
                   <span class="rank-num" :class="rankBadgeClass(entry.item.rank)">{{ entry.item.rank }}</span>
-                  <span v-if="entry.item.isNew" class="rank-trend is-new">NEW</span>
+                  <span v-if="entry.item.isNew" class="rank-trend is-new">新</span>
                   <span v-else-if="entry.item.rankDelta > 0" class="rank-trend is-up">↑{{ entry.item.rankDelta }}</span>
                   <span v-else-if="entry.item.rankDelta < 0" class="rank-trend is-down">↓{{ Math.abs(entry.item.rankDelta) }}</span>
                 </div>
@@ -751,13 +769,13 @@ export default {
                 <div class="table-actions">
                   <button
                     type="button"
-                    class="circle-queue-btn"
+                    class="circle-queue-btn table-play-btn"
                     :class="{ queued: isCurrentPlaying(entry.item.eid) }"
                     :disabled="busyMap[entry.item.eid]"
                     @click="handleQuickEpisodeAction(entry.item, 'play')"
                     :title="quickPlayTitle(entry.item.eid)"
                   >
-                    <app-icon v-if="busyMap[entry.item.eid]" name="loader-circle" :size="14" />
+                    <app-icon v-if="busyMap[entry.item.eid]" name="loader-circle" class="buffering-icon" :size="14" />
                     <app-icon v-else-if="isCurrentPlaying(entry.item.eid)" name="pause" :size="14" />
                     <app-icon v-else name="play" :size="14" />
                   </button>
@@ -815,7 +833,7 @@ export default {
               <td>
                 <div class="table-rank-cell tabular">
                   <span class="rank-num" :class="rankBadgeClass(entry.item.rank)">{{ entry.item.rank }}</span>
-                  <span v-if="entry.item.isNew" class="rank-trend is-new">NEW</span>
+                  <span v-if="entry.item.isNew" class="rank-trend is-new">新</span>
                   <span v-else-if="entry.item.rankDelta > 0" class="rank-trend is-up">↑{{ entry.item.rankDelta }}</span>
                   <span v-else-if="entry.item.rankDelta < 0" class="rank-trend is-down">↓{{ Math.abs(entry.item.rankDelta) }}</span>
                 </div>

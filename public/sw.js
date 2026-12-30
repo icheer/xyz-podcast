@@ -1,4 +1,4 @@
-const CACHE_NAME = "xyz-podcast-shell-v36";
+const CACHE_NAME = "xyz-podcast-shell-v37";
 const SHELL_ASSETS = [
   "/",
   "/css/app.css",
