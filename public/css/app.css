@@ -2224,8 +2224,20 @@ button.mini-track {
   border-radius: 8px;
 }
 
+.share-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+}
+
+.share-toggle.is-active {
+  position: relative;
+  z-index: 2;
+}
+
 .share-panel {
   position: absolute;
+  z-index: 2;
   bottom: calc(100% + 10px);
   left: 50%;
   transform: translateX(-50%);

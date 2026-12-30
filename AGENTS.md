@@ -351,6 +351,7 @@ npm run deploy               # npx wrangler deploy
 ## 9. 当前进度与交接快照
 
 - **最后更新** 2026-12-30
+- **分享菜单外部点击拦截**。`FIX-07` 修复全屏播放器分享菜单打开后点击外部区域误触底层标题或控件导致播控浮层消失的问题：改用透明拦截层 `.share-backdrop` 阻断底层交互，`v-dialog-focus` 优先用 `Escape` 收起菜单再收起播放器。Chrome 320px、390px、1280px 及 1024×390 实测触摸/鼠标点击标题空白、收起/详情/播放/进度条/底栏控件、菜单内分享复制与关闭后正常操作，以及 UI-45 回归全部通过。单测 97/97。资源版本为 `app.js?v=62`、`app.css?v=53` 和 SW `v43` 加图标文件名。
 - **分享单集与播放起点**。`UI-45` 支持系统分享、复制和手动选取链接。Chrome 320px、390px、1280px 验证两种起点、续播与降级行为，实测剪贴板和测试音频，系统分享采用模拟接口。单测 96/96。资源版本为 `app.js?v=61`、`app.css?v=52` 和 SW `v42` 加图标文件名。
 - **弹层背景滚动**。`FIX-06` 修复桌面全屏播放时仍可拖动榜单滚动条的问题。Chrome 1280×800、1024×390 和 390×844 实测拖动、滚轮、嵌套队列和退出恢复，单测 94/94。资源版本为 `app.js?v=60`、`app.css?v=51` 和 SW `v41` 加图标文件名。
 - **部署前生成图标**。`CI-02` 在 `predeploy` 和 GitHub Actions 中从锁定的本地 Lucide 生成子集，SW 使用 `v40` 加图标文件名区分缓存。Chrome 390px 和 1280px 验证三种循环模式，94 项测试通过。临时副本经 `npm ci` 后离线演练换图、错误拦截、恢复及 Wrangler dry-run，未操作生产。
@@ -428,4 +429,4 @@ npm run deploy               # npx wrangler deploy
 - **最新 P3 样式与代码架构整理（2026-11-18）**：`REFACTOR-P3` 已完成落盘：
   - **`public/css/app.css` 单源化级联重构**：彻底消除多轮迭代追加在尾部的 ~80 处重复选择器覆盖与 5 处分散 `@media (min-width: 768px)`，按职责重组为 11 个单源章节（Design Tokens、Reset & Primitives、Header、About Dialog、Board Toolbar & Skeletons、Mobile Rank Cards、Desktop Rank Table、Detail Pages/Shownotes/Comments、Mini & Full Player、Drawers/Toast/Transitions、Consolidated Breakpoints），100% 保持已验收的视觉表现与优先级。
   - **跨组件去重、队列背景进度条、原地二次确认与 Android PWA 导航栏修复**：`PlaylistDrawer` 移除易被长播客名截断的行内橙色 `已听 n%` 文本，改用基于 `--listen-pct` 的条目左→右柔和背景色填充；`utils.js` 新增 `inlineConfirmMixin` 为播放列表「清空」与收听历史「清空历史」提供无弹窗的**红色原地二次确认**（首次点击变红为「确认清空」并保持 3.5 秒，再次点击执行且仍保留底部 5 秒撤销，点击面板其余位置/切 Tab/按 Esc 自动解除），抽离 `computeProgressPercent` 与 `formatProgressBadge` 统一四处收听进度逻辑；`api.js` 为前端内存详情缓存增加 `MAX_DETAIL_CACHE = 60` FIFO 淘汰上限；`site.webmanifest` 移除写死的品牌橙 `"theme_color": "#e04f26"`（并将 `background_color` 对齐 `#f7f4ec`），交由 `index.html` 的浅/深双 `prefers-color-scheme` `<meta name="theme-color">` 与运行时脚本控制状态栏，避免 Android Chrome WebAPK（如 Pixel 4 XL 三键导航栏）将底部虚拟导航栏静态染成刺眼橙色。资源版本升至 `app.css?v=33`、`app.js?v=35`，`sw.js` 升至 `v8`。
-- **当前仓库状态**。`npm test` **96/96** 全部通过；仓库已关联 Cloudflare Workers Builds，推送到 `origin/main` 后自动构建部署上线（`https://xyz.keyi.ma`）。
+- **当前仓库状态**。`npm test` **97/97** 全部通过；仓库已关联 Cloudflare Workers Builds，推送到 `origin/main` 后自动构建部署上线（`https://xyz.keyi.ma`）。

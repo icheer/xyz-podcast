@@ -76,10 +76,12 @@ export default {
       this.shareOptions = null;
       this.manualLink = "";
     },
-    onShareEscape(event) {
-      if (!this.shareOptions) return;
-      event.stopPropagation();
-      this.finishShare();
+    onOverlayEscape() {
+      if (this.shareOptions) {
+        this.finishShare();
+        return;
+      }
+      this.playerActions.setExpanded(false);
     },
     toggleShare() {
       if (this.shareOptions) return this.closeShare();
@@ -235,8 +237,7 @@ export default {
       </aside>
 
       <!-- Fullscreen Expanded Player Overlay -->
-      <transition name="player-sheet"><div v-if="player.expanded" v-dialog-focus="() => playerActions.setExpanded(false)" class="full-player-overlay" role="dialog" aria-modal="true" aria-label="播控页"
-        @click="closeShare" @keydown.esc="onShareEscape">
+      <transition name="player-sheet"><div v-if="player.expanded" v-dialog-focus="onOverlayEscape" class="full-player-overlay" role="dialog" aria-modal="true" aria-label="播控页">
         <div v-if="track.image" class="player-ambience" aria-hidden="true">
           <img v-cover="track.image" alt="" />
         </div>
@@ -368,14 +369,14 @@ export default {
               <span>{{ loopLabel }}</span>
             </button>
 
-            <button ref="shareToggle" type="button" class="util-btn"
+            <button ref="shareToggle" type="button" class="util-btn share-toggle"
               :class="{ 'is-active': shareOptions }" :aria-expanded="!!shareOptions"
-              :aria-controls="shareOptions ? 'share-options' : undefined" @click.stop="toggleShare">
+              :aria-controls="shareOptions ? 'share-options' : undefined" @click="toggleShare">
               <app-icon name="share-2" :size="18" />
               <span>分享</span>
             </button>
             <div v-if="shareOptions" ref="sharePanel" id="share-options" class="share-panel"
-              role="group" aria-label="分享单集" @click.stop>
+              role="group" aria-label="分享单集">
               <div v-for="option in shareOptions" :key="option.data.url" class="share-option">
                 <span class="tabular">{{ option.label }}</span>
                 <button type="button" :aria-label="'复制链接，' + option.label" @click="copyEpisodeLink(option)">
@@ -405,6 +406,7 @@ export default {
             </button>
           </div>
         </div>
+        <div v-if="shareOptions" class="share-backdrop" aria-hidden="true" @click.stop="closeShare"></div>
       </div></transition>
     </div>
   `,

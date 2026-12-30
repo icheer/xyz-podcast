@@ -7,6 +7,7 @@ import * as storage from "../public/js/storage.js";
 import * as utils from "../public/js/utils.js";
 import PlaylistDrawer from "../public/js/components/PlaylistDrawer.js";
 import EpisodeView from "../public/js/components/EpisodeView.js";
+import PlayerBar from "../public/js/components/PlayerBar.js";
 
 // The root component mounts itself when imported, so its methods are loaded
 // from source and driven with a fake <audio> element and a fake localStorage.
@@ -275,4 +276,26 @@ test("switching to another episode in the middle saves the position without mark
   assert.deepEqual(savedProgress("a"), { currentTime: 120, duration: 600, finished: false });
   assert.deepEqual(ctx.player.queue.map((item) => item.eid), ["b", "a"]);
   assert.deepEqual(audio.calls, ["load", "play"]);
+});
+
+test("Escape closes the share menu first and only collapses the player on the next press", () => {
+  const expandedCalls = [];
+  let toggleFocused = false;
+  const bar = {
+    ...PlayerBar.data(),
+    ...PlayerBar.methods,
+    shareOptions: [{ data: { title: "Ep", url: "https://example.test/episode/a?t=0" }, label: "从头开始" }],
+    manualLink: "https://example.test/episode/a?t=0",
+    $refs: { shareToggle: { focus: () => { toggleFocused = true; } } },
+    playerActions: { setExpanded: (open) => expandedCalls.push(open) },
+  };
+
+  bar.onOverlayEscape();
+  assert.equal(bar.shareOptions, null);
+  assert.equal(bar.manualLink, "");
+  assert.equal(toggleFocused, true);
+  assert.deepEqual(expandedCalls, []);
+
+  bar.onOverlayEscape();
+  assert.deepEqual(expandedCalls, [false]);
 });
