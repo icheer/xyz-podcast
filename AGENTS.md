@@ -265,6 +265,7 @@ xyz-podcast/
 - 项目介绍、全屏播放器与队列通过 `overlayHistory.js` 使用Vue Router同URL历史状态：物理/浏览器返回优先关闭顶层弹层；手动收起/关闭消耗对应历史记录；播放器内跳转先清理弹层历史，再进入内页，音频与底层滚动保持。
 - 首个弹层打开时，`v-dialog-focus` 在 `html` 上添加 `dialog-open`，同时锁住根页面和 `body`。最后一层关闭才解锁，播放器和队列内部仍可独立滚动。
 - 全屏播放器复用封面缩略图生成柔和背景，显示缓冲、播放或暂停状态。声波动效和榜单下划线过渡遵循系统的减少动态效果设置。
+- 播放器底栏的「分享」在「定时」左侧，可复制链接或调起系统分享。分享本站 `/episode/:eid?t=秒数`，从头显式传 `t=0`，当前时间在打开面板时向下取整。打开链接不自动播放。单集页首次点主播放按钮按指定位置起播，之后正常暂停和续播。未传或无效的起点沿用原进度。
 - **核心播控**：
   - 播放/暂停、进度条拖动（实时预览目标时间，松手 `seek`）。
   - **后退 15 秒 (`-15s`)**、**前进 30 秒 (`+30s`)**。
@@ -350,6 +351,7 @@ npm run deploy               # npx wrangler deploy
 ## 9. 当前进度与交接快照
 
 - **最后更新** 2026-12-30
+- **分享单集与播放起点**。`UI-45` 支持系统分享、复制和手动选取链接。Chrome 320px、390px、1280px 验证两种起点、续播与降级行为，实测剪贴板和测试音频，系统分享采用模拟接口。单测 96/96。资源版本为 `app.js?v=61`、`app.css?v=52` 和 SW `v42` 加图标文件名。
 - **弹层背景滚动**。`FIX-06` 修复桌面全屏播放时仍可拖动榜单滚动条的问题。Chrome 1280×800、1024×390 和 390×844 实测拖动、滚轮、嵌套队列和退出恢复，单测 94/94。资源版本为 `app.js?v=60`、`app.css?v=51` 和 SW `v41` 加图标文件名。
 - **部署前生成图标**。`CI-02` 在 `predeploy` 和 GitHub Actions 中从锁定的本地 Lucide 生成子集，SW 使用 `v40` 加图标文件名区分缓存。Chrome 390px 和 1280px 验证三种循环模式，94 项测试通过。临时副本经 `npm ci` 后离线演练换图、错误拦截、恢复及 Wrangler dry-run，未操作生产。
 - **预缓存脚本校验**。`FIX-05` 将 SW 缓存升级至 `v39`。线上首次部署切换时曾短暂收到脚本 URL 返回 HTTP 200 HTML。Chrome 模拟该响应、503 和正常 JS，确认只有脚本类型正确时才切换版本。单测 93/93。
@@ -426,4 +428,4 @@ npm run deploy               # npx wrangler deploy
 - **最新 P3 样式与代码架构整理（2026-11-18）**：`REFACTOR-P3` 已完成落盘：
   - **`public/css/app.css` 单源化级联重构**：彻底消除多轮迭代追加在尾部的 ~80 处重复选择器覆盖与 5 处分散 `@media (min-width: 768px)`，按职责重组为 11 个单源章节（Design Tokens、Reset & Primitives、Header、About Dialog、Board Toolbar & Skeletons、Mobile Rank Cards、Desktop Rank Table、Detail Pages/Shownotes/Comments、Mini & Full Player、Drawers/Toast/Transitions、Consolidated Breakpoints），100% 保持已验收的视觉表现与优先级。
   - **跨组件去重、队列背景进度条、原地二次确认与 Android PWA 导航栏修复**：`PlaylistDrawer` 移除易被长播客名截断的行内橙色 `已听 n%` 文本，改用基于 `--listen-pct` 的条目左→右柔和背景色填充；`utils.js` 新增 `inlineConfirmMixin` 为播放列表「清空」与收听历史「清空历史」提供无弹窗的**红色原地二次确认**（首次点击变红为「确认清空」并保持 3.5 秒，再次点击执行且仍保留底部 5 秒撤销，点击面板其余位置/切 Tab/按 Esc 自动解除），抽离 `computeProgressPercent` 与 `formatProgressBadge` 统一四处收听进度逻辑；`api.js` 为前端内存详情缓存增加 `MAX_DETAIL_CACHE = 60` FIFO 淘汰上限；`site.webmanifest` 移除写死的品牌橙 `"theme_color": "#e04f26"`（并将 `background_color` 对齐 `#f7f4ec`），交由 `index.html` 的浅/深双 `prefers-color-scheme` `<meta name="theme-color">` 与运行时脚本控制状态栏，避免 Android Chrome WebAPK（如 Pixel 4 XL 三键导航栏）将底部虚拟导航栏静态染成刺眼橙色。资源版本升至 `app.css?v=33`、`app.js?v=35`，`sw.js` 升至 `v8`。
-- **当前仓库状态**。`npm test` **94/94** 全部通过；仓库已关联 Cloudflare Workers Builds，推送到 `origin/main` 后自动构建部署上线（`https://xyz.keyi.ma`）。
+- **当前仓库状态**。`npm test` **96/96** 全部通过；仓库已关联 Cloudflare Workers Builds，推送到 `origin/main` 后自动构建部署上线（`https://xyz.keyi.ma`）。

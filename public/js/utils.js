@@ -47,6 +47,14 @@ export function parsePodcastId(input) {
   }
 }
 
+// Explicit t=0 overrides local resume. A normal episode URL has no requested start.
+export function parseShareStart(value, duration) {
+  if (typeof value !== "string" || !/^\d+$/.test(value)) return null;
+  const seconds = Number(value);
+  if (!Number.isSafeInteger(seconds) || (seconds > 0 && !(seconds < duration))) return null;
+  return seconds;
+}
+
 /**
  * Format seconds into MM:SS or HH:MM:SS.
  */

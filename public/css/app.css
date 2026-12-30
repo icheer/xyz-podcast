@@ -2199,6 +2199,7 @@ button.mini-track {
 }
 
 .utility-row {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-around;
@@ -2219,12 +2220,70 @@ button.mini-track {
   gap: 3px;
   font-size: 11px;
   color: var(--text-secondary);
-  padding: 4px 8px;
+  padding: 4px 1px;
   border-radius: 8px;
 }
 
+.share-panel {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100%, 360px);
+  padding: 4px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.share-option, .share-option button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.share-option + .share-option {
+  border-top: 1px solid var(--border);
+}
+
+.share-option > span {
+  margin-right: auto;
+}
+
+.share-option button {
+  min-height: 46px;
+  padding-inline: 6px;
+  color: var(--text-secondary);
+}
+
+.share-option .share-native {
+  color: var(--accent);
+  font-weight: 600;
+  min-width: 44px;
+  justify-content: center;
+}
+
+.share-manual {
+  display: block;
+  padding-block: 6px;
+  color: var(--text-secondary);
+}
+
+.share-manual input {
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-soft);
+  font-size: 16px;
+}
+
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
-  .util-btn:hover {
+  .util-btn:hover, .share-option button:hover {
     background: var(--surface-soft);
     color: var(--text);
   }

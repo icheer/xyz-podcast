@@ -12,6 +12,7 @@ import {
   inlineConfirmMixin,
   originalRankImageUrl,
   parsePodcastId,
+  parseShareStart,
   parseTextWithTimestamps,
   parseTimestampToSeconds,
   shouldIgnoreGlobalHotkey,
@@ -651,4 +652,12 @@ test("the stale board check offers a reload without replacing the metadata in us
   assert.equal(app.boardMeta, oldMeta, "the list still displays the old version");
   await check();
   assert.equal(fetchMock.mock.callCount(), 2, "no repeat request while a fresh version is known");
+});
+
+test("shared episode links distinguish explicit zero from normal resume and reject invalid times", () => {
+  assert.equal(parseShareStart("0", 3600), 0);
+  assert.equal(parseShareStart("3599", 3600), 3599);
+  for (const value of [undefined, null, "", " ", ["1", "2"], "1.5", "-1", "1e2", "3600", "7200", "NaN"]) {
+    assert.equal(parseShareStart(value, 3600), null);
+  }
 });

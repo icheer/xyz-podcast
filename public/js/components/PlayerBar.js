@@ -27,6 +27,8 @@ export default {
       scrubValue: 0,
       showRatePicker: false,
       showSleepPicker: false,
+      shareOptions: null,
+      manualLink: "",
     };
   },
   computed: {
@@ -64,8 +66,64 @@ export default {
       return "定时";
     },
   },
+  watch: {
+    "player.currentEid": "closeShare",
+    "player.expanded": "closeShare",
+  },
   methods: {
     formatDurationSeconds,
+    closeShare() {
+      this.shareOptions = null;
+      this.manualLink = "";
+    },
+    onShareEscape(event) {
+      if (!this.shareOptions) return;
+      event.stopPropagation();
+      this.finishShare();
+    },
+    toggleShare() {
+      if (this.shareOptions) return this.closeShare();
+      this.showRatePicker = this.showSleepPicker = false;
+      // Snapshot once so a running episode doesn't shift the moment being shared.
+      const moment = Math.floor(this.displayCurrentTime);
+      const starts = moment > 0 && moment < this.effectiveDuration ? [0, moment] : [0];
+      this.shareOptions = starts.map(seconds => {
+        const url = new URL(`/episode/${encodeURIComponent(this.track.eid)}`, location.origin);
+        url.searchParams.set("t", seconds);
+        const data = { title: this.track.title, url: url.href };
+        return {
+          data,
+          label: seconds ? `从 ${formatDurationSeconds(seconds)} 开始` : "从头开始",
+          native: typeof navigator.share === "function" && (!navigator.canShare || navigator.canShare(data)),
+        };
+      });
+      this.$nextTick(() => this.$refs.sharePanel?.querySelector("button")?.focus({ preventScroll: true }));
+    },
+    finishShare() {
+      this.closeShare();
+      this.$refs.shareToggle?.focus({ preventScroll: true });
+    },
+    async shareEpisode(option) {
+      try {
+        await navigator.share(option.data);
+        if (this.shareOptions?.includes(option)) this.finishShare();
+      } catch (err) {
+        if (err?.name === "AbortError" || !this.shareOptions?.includes(option)) return;
+        this.playerActions.showToast("系统分享不可用，请复制链接");
+      }
+    },
+    async copyEpisodeLink(option) {
+      try {
+        await navigator.clipboard.writeText(option.data.url);
+        if (!this.shareOptions?.includes(option)) return;
+        this.finishShare();
+        this.playerActions.showToast(`已复制链接 · ${option.label}`);
+      } catch {
+        if (!this.shareOptions?.includes(option)) return;
+        this.manualLink = option.data.url;
+        this.$nextTick(() => this.$refs.manualLink?.select());
+      }
+    },
     toggleRatePicker() {
       this.showRatePicker = !this.showRatePicker;
       if (this.showRatePicker) this.showSleepPicker = false;
@@ -177,7 +235,8 @@ export default {
       </aside>
 
       <!-- Fullscreen Expanded Player Overlay -->
-      <transition name="player-sheet"><div v-if="player.expanded" v-dialog-focus="() => playerActions.setExpanded(false)" class="full-player-overlay" role="dialog" aria-modal="true" aria-label="播控页">
+      <transition name="player-sheet"><div v-if="player.expanded" v-dialog-focus="() => playerActions.setExpanded(false)" class="full-player-overlay" role="dialog" aria-modal="true" aria-label="播控页"
+        @click="closeShare" @keydown.esc="onShareEscape">
         <div v-if="track.image" class="player-ambience" aria-hidden="true">
           <img v-cover="track.image" alt="" />
         </div>
@@ -308,6 +367,27 @@ export default {
               <app-icon v-else name="arrow-right" :size="18" />
               <span>{{ loopLabel }}</span>
             </button>
+
+            <button ref="shareToggle" type="button" class="util-btn"
+              :class="{ 'is-active': shareOptions }" :aria-expanded="!!shareOptions"
+              :aria-controls="shareOptions ? 'share-options' : undefined" @click.stop="toggleShare">
+              <app-icon name="share-2" :size="18" />
+              <span>分享</span>
+            </button>
+            <div v-if="shareOptions" ref="sharePanel" id="share-options" class="share-panel"
+              role="group" aria-label="分享单集" @click.stop>
+              <div v-for="option in shareOptions" :key="option.data.url" class="share-option">
+                <span class="tabular">{{ option.label }}</span>
+                <button type="button" :aria-label="'复制链接，' + option.label" @click="copyEpisodeLink(option)">
+                  <app-icon name="link" :size="15" />复制链接
+                </button>
+                <button v-if="option.native" type="button" class="share-native"
+                  :aria-label="'系统分享，' + option.label" @click="shareEpisode(option)">分享</button>
+              </div>
+              <label v-if="manualLink" class="share-manual">请手动复制链接
+                <input ref="manualLink" readonly :value="manualLink" @click="$event.target.select()" />
+              </label>
+            </div>
 
             <button
               type="button"

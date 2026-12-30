@@ -6,6 +6,7 @@ import * as overlayHistory from "../public/js/overlayHistory.js";
 import * as storage from "../public/js/storage.js";
 import * as utils from "../public/js/utils.js";
 import PlaylistDrawer from "../public/js/components/PlaylistDrawer.js";
+import EpisodeView from "../public/js/components/EpisodeView.js";
 
 // The root component mounts itself when imported, so its methods are loaded
 // from source and driven with a fake <audio> element and a fake localStorage.
@@ -109,6 +110,38 @@ function savedProgress(eid) {
   const entry = storage.loadProgressMap()[eid];
   return entry && { currentTime: entry.currentTime, duration: entry.duration, finished: entry.finished };
 }
+
+test("a shared start overrides resume once, even for the paused episode", async () => {
+  for (const current of [true, false]) {
+    for (const start of [0, 123]) {
+      const episode = track("a");
+      const { ctx, audio } = createHarness({
+        queue: [episode, track("b")], currentEid: current ? "a" : "b", currentTime: 234, duration: 600,
+      });
+      audio.readyState = 1;
+      ctx.player.progressMap.a = { currentTime: 234, duration: 600 };
+      const view = {
+        ...EpisodeView.methods, episode, player: ctx.player, playerActions: ctx,
+        $route: { query: { t: String(start) } },
+        get isCurrent() { return ctx.player.currentEid === episode.eid; },
+        get shareStart() { return EpisodeView.computed.shareStart.call(this); },
+      };
+      assert.equal(view.shareStart, start);
+      assert.equal(audio.currentTime, 234);
+      view.handlePlayClick();
+      if (!current) ctx.onAudioLoadedMetadata();
+      await settle();
+      assert.equal(audio.currentTime, start);
+      assert.equal(audio.paused, false);
+      assert.equal(view.shareStart, null);
+      audio.currentTime = start + 10;
+      view.handlePlayClick();
+      assert.equal(audio.paused, true);
+      view.handlePlayClick();
+      assert.equal(audio.currentTime, start + 10);
+    }
+  }
+});
 
 test("an episode is removed and saved as finished before the next episode starts", async () => {
   const a = track("a");

@@ -5,6 +5,7 @@ import {
   formatDateTime,
   formatDurationSeconds,
   loadDOMPurify,
+  parseShareStart,
   parseTextWithTimestamps,
   renderShownotesHtml,
 } from "../utils.js";
@@ -19,6 +20,7 @@ export default {
       loading: true,
       errorMsg: "",
       episode: null,
+      shareStartUsed: false,
       comments: [],
       expandedReplies: {},
       shownotesHtml: null,
@@ -41,6 +43,10 @@ export default {
     },
     isCurrentPlaying() {
       return this.isCurrent && this.player.isPlaying;
+    },
+    shareStart() {
+      if (this.shareStartUsed || !this.episode) return null;
+      return parseShareStart(this.$route.query.t, this.episode.duration);
     },
     isInQueue() {
       return this.player.queue.some((t) => t.eid === this.eid);
@@ -165,6 +171,10 @@ export default {
         this.playerActions.showToast("当前单集没有可用的公开音频地址");
         return;
       }
+      if (this.shareStart !== null) {
+        this.jumpToEpisodeSeconds(this.shareStart, { shared: true });
+        return;
+      }
       if (this.isCurrent) {
         this.playerActions.togglePlay();
         return;
@@ -198,21 +208,22 @@ export default {
     commentSegments(text) {
       return parseTextWithTimestamps(text, this.episode?.duration || 0);
     },
-    jumpToEpisodeSeconds(seconds) {
+    jumpToEpisodeSeconds(seconds, { shared = false } = {}) {
       if (!Number.isFinite(seconds) || seconds < 0) return;
       if (!this.episode?.enclosureUrl) {
         this.playerActions.showToast("暂无可用音频地址");
         return;
       }
+      this.shareStartUsed = true;
       if (this.isCurrent) {
         this.playerActions.seekTo(seconds);
         if (!this.player.isPlaying) {
           this.playerActions.togglePlay();
         }
       } else {
-        this.playerActions.playTrack(this.buildTrack(), { seekTo: seconds });
+        this.playerActions.playTrack(this.buildTrack(), { seekTo: seconds, moveToFront: shared });
       }
-      this.playerActions.showToast(`已跳转到 ${formatDurationSeconds(seconds)}`);
+      if (!shared) this.playerActions.showToast(`已跳转到 ${formatDurationSeconds(seconds)}`);
     },
     onShownotesClick(evt) {
       const btn = evt.target?.closest?.(".ts-jump-btn");
@@ -298,8 +309,9 @@ export default {
 
           <div class="hero-actions">
             <button type="button" class="btn primary" @click="handlePlayClick">
-              <app-icon :name="isCurrentPlaying ? 'pause' : 'play'" :size="16" />
-              <span v-if="isCurrentPlaying">暂停播放</span>
+              <app-icon :name="isCurrentPlaying && shareStart === null ? 'pause' : 'play'" :size="16" />
+              <span v-if="shareStart !== null">{{ shareStart === 0 ? '从头播放' : '从 ' + formatDurationSeconds(shareStart) + ' 播放' }}</span>
+              <span v-else-if="isCurrentPlaying">暂停播放</span>
               <span v-else-if="displayResumeSeconds > 0">继续播放 ({{ formatDurationSeconds(displayResumeSeconds) }})</span>
               <span v-else>播放本集</span>
             </button>

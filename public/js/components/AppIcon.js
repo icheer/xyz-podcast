@@ -1,4 +1,4 @@
-import icons from "../../vendor/lucide-1.74.0-a7a6294f23d2.js";
+import icons from "../../vendor/lucide-1.74.0-55179bc34935.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
