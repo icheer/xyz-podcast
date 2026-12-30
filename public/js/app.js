@@ -1315,14 +1315,10 @@ const AppRoot = {
 const app = createApp(AppRoot);
 // Keep keyboard focus inside the topmost dialog and restore it after leaving.
 let dialogCount = 0;
-let previousOverflow = "";
 app.directive("dialog-focus", {
   mounted(el, binding) {
     const trigger = document.activeElement;
-    if (dialogCount++ === 0) {
-      previousOverflow = document.body.style.overflow;
-      document.body.style.overflow = "hidden";
-    }
+    if (dialogCount++ === 0) document.documentElement.classList.add("dialog-open");
     const focusable = () => [...el.querySelectorAll('button:not(:disabled), a[href], input, select, [tabindex="0"]')].filter(n => n.getClientRects().length);
     el.tabIndex = -1;
     const focusTimer = setTimeout(() => (focusable()[0] || el).focus({ preventScroll: true }), 0);
@@ -1341,7 +1337,7 @@ app.directive("dialog-focus", {
     el._dialogCleanup = () => {
       clearTimeout(focusTimer);
       document.removeEventListener("keydown", onKey);
-      if (--dialogCount === 0) document.body.style.overflow = previousOverflow;
+      if (--dialogCount === 0) document.documentElement.classList.remove("dialog-open");
       if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     };
   },
