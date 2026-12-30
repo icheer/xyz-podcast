@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "xyz-podcast-shell-";
-const CACHE_NAME = CACHE_PREFIX + "v38";
+const CACHE_NAME = CACHE_PREFIX + "v39";
 const SHELL_ASSETS = [
   "/",
   "/vendor/vue-3.5.45.min.js",
@@ -28,14 +28,22 @@ const SHELL_ASSETS = [
   "/icon-512.png",
 ];
 
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) => cache.addAll(SHELL_ASSETS))
-      .then(() => self.skipWaiting())
-  );
-});
+function isScript(response) {
+  return /^(text|application)\/javascript\b/i.test(response?.headers.get("content-type"));
+}
+
+async function installShell() {
+  const cache = await caches.open(CACHE_NAME);
+  await cache.addAll(SHELL_ASSETS);
+  // During rollout a missing script can resolve to the SPA fallback with HTTP 200.
+  // Do not replace the working shell until all scripts are actually JavaScript.
+  await Promise.all(SHELL_ASSETS.filter(path => path.endsWith(".js")).map(async path => {
+    if (!isScript(await cache.match(path))) throw new Error(`Invalid script: ${path}`);
+  }));
+  await self.skipWaiting();
+}
+
+self.addEventListener("install", event => event.waitUntil(installShell()));
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
@@ -71,10 +79,11 @@ async function serveAsset(event, url) {
   const req = event.request;
 
   // Only versioned vendor scripts are immutable. Lazy libraries enter on first use.
-  const vendor = url.pathname.startsWith("/vendor/") && url.pathname.endsWith(".js");
+  const script = url.pathname.endsWith(".js");
+  const vendor = script && url.pathname.startsWith("/vendor/");
   if (vendor) {
     const cached = await caches.match(req, { cacheName: CACHE_NAME }).catch(() => null);
-    if (cached) return cached;
+    if (isScript(cached)) return cached;
   }
 
   let response;
@@ -91,7 +100,7 @@ async function serveAsset(event, url) {
   }
 
   if (response.status === 200 && response.type === "basic" &&
-      (!vendor || /javascript/i.test(response.headers.get("content-type")))) {
+      (!script || isScript(response))) {
     const copy = response.clone();
     event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(req, copy)).catch(() => {}));
   }

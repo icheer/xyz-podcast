@@ -6,6 +6,32 @@ import { runInNewContext } from "node:vm";
 const worker = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 const origin = "https://podcast.test";
 
+test("a 200 HTML fallback for a startup script blocks activation until the next successful install", async () => {
+  let install, pending, activated = false;
+  let broken = true;
+  const cache = {
+    addAll: async () => {},
+    match: async path => ({
+      headers: new Headers({ "content-type": broken && path.startsWith("/vendor/") ? "text/html" : "text/javascript; charset=utf-8" }),
+    }),
+  };
+  runInNewContext(worker, {
+    self: {
+      addEventListener(name, fn) { if (name === "install") install = fn; },
+      skipWaiting() { activated = true; },
+    },
+    caches: { open: async () => cache },
+  });
+  const event = { waitUntil(promise) { pending = promise; } };
+  install(event);
+  await assert.rejects(pending, /Invalid script: \/vendor\//);
+  assert.equal(activated, false);
+  broken = false;
+  install(event);
+  await pending;
+  assert.equal(activated, true);
+});
+
 function setup() {
   const listeners = {};
   const entries = new Map();

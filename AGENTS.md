@@ -30,7 +30,7 @@
 - **核心框架**：`vue@3.5.45/dist/vue.global.prod.js`（**严格使用 Options API 风格**，不用 `<script setup>` / Composition API / `.vue` 单文件编译）。
 - **路由**：`vue-router@4.6.5/dist/vue-router.global.prod.js`（HTML5 History 模式配合 Worker SPA fallback）。
 - **第三方 JS 库**。五个库的版本由 `scripts/vendor.js` 固定，产物与许可证提交于 `public/vendor/`。Vue 和 Vue Router 通过 `defer` 按序执行。Lucide 子集由入口预加载，`AppIcon.js` 直接导入。
-- **缓存**。`public/_headers` 为 `/vendor/*.js` 设置一年 immutable 缓存，变更内容必须更换文件名。SW 预缓存 Vue、Vue Router 和 Lucide 子集，DOMPurify 与 SortableJS 按需缓存。第三方脚本按完整 URL 缓存优先，业务资源网络优先。升级预缓存失败时保留旧 SW，成功后只清理本项目旧版外壳。
+- **缓存**。`public/_headers` 为 `/vendor/*.js` 设置一年 immutable 缓存，变更内容必须更换文件名。SW 预缓存 Vue、Vue Router 和 Lucide 子集，DOMPurify 与 SortableJS 按需缓存。第三方脚本按完整 URL 缓存优先，业务资源网络优先。安装时校验所有预缓存脚本的 Content-Type，失败时保留旧 SW，成功后只清理本项目旧版外壳。
   - `dompurify@3.4.18/dist/purify.min.js` 在进入单集页时与详情请求并行加载。节目简介在净化完成后渲染，净化不可用时显示提示，播放和评论可照常使用。
   - `sortablejs@1.15.7/Sortable.min.js` 在打开有条目的播放列表时加载。加载失败时仍可使用上移、下移等调序按钮。
   - `lucide@1.74.0` 只保留模板与播放模式使用的图标。增删图标后运行 `npm run vendor` 生成带内容摘要的文件并更新引用，升级 SW 缓存版本。此命令仅维护依赖时使用。
@@ -347,6 +347,7 @@ npm run deploy               # npx wrangler deploy
 ## 9. 当前进度与交接快照
 
 - **最后更新** 2026-12-30
+- **预缓存脚本校验**。`FIX-05` 将 SW 缓存升级至 `v39`。线上首次部署切换时曾短暂收到脚本 URL 返回 HTTP 200 HTML。Chrome 模拟该响应、503 和正常 JS，确认只有脚本类型正确时才切换版本。单测 93/93。
 - **同源依赖和缓存**。`PERF-06` 本地固定五个库，Lucide 子集 52 个图标。资源版本为 `app.js?v=59`、`app.css?v=50`、SW 缓存 `v38`。本地 Wrangler 和 Chrome Headless Shell 的 390px、1280px 验证首屏三库、按需两库、清除 HTTP 缓存后离线启动及旧 SW 升级失败回退。单测 92/92。
 - **榜单、详情与播放界面**。`UI-44` 精简榜单导航和筛选栏，调整排名、统计行、详情页操作及播放器。Chrome Headless Shell 在 320 至 1440px 共 11 种宽度验证四榜和虚拟滚动，另测分享链接、横滑、详情、播放和弹层返回。用本地快照及测试音频，未部署。`npm run check` 通过，单测 89/89。资源版本为 `app.js?v=58`、`app.css?v=50` 和 Service Worker 缓存 `v37`。
 - **榜单更新提示**。`UI-43` 在页面榜单超过 25 小时后复查服务端元信息，发现近期完整榜单后提供「刷新页面」按钮。Chromium 和 WebKit 验证网络失败、旧版和新版响应、切榜与实际刷新，单测 89/89。资源版本为 `app.js?v=57`、`app.css?v=49` 和 Service Worker 缓存 `v36`。
@@ -420,4 +421,4 @@ npm run deploy               # npx wrangler deploy
 - **最新 P3 样式与代码架构整理（2026-11-18）**：`REFACTOR-P3` 已完成落盘：
   - **`public/css/app.css` 单源化级联重构**：彻底消除多轮迭代追加在尾部的 ~80 处重复选择器覆盖与 5 处分散 `@media (min-width: 768px)`，按职责重组为 11 个单源章节（Design Tokens、Reset & Primitives、Header、About Dialog、Board Toolbar & Skeletons、Mobile Rank Cards、Desktop Rank Table、Detail Pages/Shownotes/Comments、Mini & Full Player、Drawers/Toast/Transitions、Consolidated Breakpoints），100% 保持已验收的视觉表现与优先级。
   - **跨组件去重、队列背景进度条、原地二次确认与 Android PWA 导航栏修复**：`PlaylistDrawer` 移除易被长播客名截断的行内橙色 `已听 n%` 文本，改用基于 `--listen-pct` 的条目左→右柔和背景色填充；`utils.js` 新增 `inlineConfirmMixin` 为播放列表「清空」与收听历史「清空历史」提供无弹窗的**红色原地二次确认**（首次点击变红为「确认清空」并保持 3.5 秒，再次点击执行且仍保留底部 5 秒撤销，点击面板其余位置/切 Tab/按 Esc 自动解除），抽离 `computeProgressPercent` 与 `formatProgressBadge` 统一四处收听进度逻辑；`api.js` 为前端内存详情缓存增加 `MAX_DETAIL_CACHE = 60` FIFO 淘汰上限；`site.webmanifest` 移除写死的品牌橙 `"theme_color": "#e04f26"`（并将 `background_color` 对齐 `#f7f4ec`），交由 `index.html` 的浅/深双 `prefers-color-scheme` `<meta name="theme-color">` 与运行时脚本控制状态栏，避免 Android Chrome WebAPK（如 Pixel 4 XL 三键导航栏）将底部虚拟导航栏静态染成刺眼橙色。资源版本升至 `app.css?v=33`、`app.js?v=35`，`sw.js` 升至 `v8`。
-- **当前仓库状态**。`npm test` **92/92** 全部通过；仓库已关联 Cloudflare Workers Builds，推送到 `origin/main` 后自动构建部署上线（`https://xyz.keyi.ma`）。
+- **当前仓库状态**。`npm test` **93/93** 全部通过；仓库已关联 Cloudflare Workers Builds，推送到 `origin/main` 后自动构建部署上线（`https://xyz.keyi.ma`）。
